@@ -26,3 +26,4 @@
 Projenin problem tanımı, çözüm mimarisi, hedef kitlesi ve kazanımlarını içeren detaylı makaleye aşağıdan ulaşabilirsiniz:
 
 👉 **[Proje Makalesini Görüntüle (patinokta_proje_makalesi.md)](patinokta_proje_makalesi.md)**
+👉 **[Proje Yol Haritasını Görüntüle (ROADMAP.md)](ROADMAP.md)**

@@ -3,6 +3,7 @@
 **Öğrenci:** Ayşenur Daştan  
 **Program:** Yapay Zekâ Operatörlüğü  
 **Ders:** Yapay Zeka ve Bulut Teknolojileri
+
 **Danışman Öğretim Elemanı:** Öğr. Gör. Celal DEMİR  
 
 ---

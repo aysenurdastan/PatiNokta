@@ -2,7 +2,7 @@
 
 **Öğrenci:** Ayşenur Daştan  
 **Program:** Yapay Zekâ Operatörlüğü  
-**Ders:** Yapay Zekâ Destekli Yazılım Geliştirme Süreçleri  
+**Ders:** Yapay Zeka ve Bulut Teknolojileri
 **Danışman Öğretim Elemanı:** Öğr. Gör. Celal DEMİR  
 
 ---

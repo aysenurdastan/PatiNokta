@@ -54,12 +54,16 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     from app.routes.locations import locations_bp
     from app.routes.notes import notes_bp
     from app.routes.points import points_bp
+    from app.routes.polls import polls_bp
+    from app.routes.vets import vets_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(chat_bp)
     app.register_blueprint(locations_bp)
     app.register_blueprint(notes_bp)
     app.register_blueprint(points_bp)
+    app.register_blueprint(polls_bp)
+    app.register_blueprint(vets_bp)
 
     @app.get("/api/health")
     @limiter.exempt

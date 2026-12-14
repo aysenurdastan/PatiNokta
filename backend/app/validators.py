@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import re
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any, Iterable
 
 from flask import Request
@@ -11,6 +12,21 @@ from flask import Request
 ALLOWED_ANIMAL_TYPES = ("kedi", "kopek", "karma")
 ALLOWED_DENSITIES = ("dusuk", "orta", "yuksek")
 ALLOWED_POINT_STATUSES = ("needs_food", "fed")
+ALLOWED_POLL_STATUSES = ("aktif", "tamamlandi")
+POLL_STATUS_ALIASES = {
+    "aktif": "aktif",
+    "open": "aktif",
+    "tamamlandi": "tamamlandi",
+    "tamamlandı": "tamamlandi",
+    "completed": "tamamlandi",
+    "closed": "tamamlandi",
+}
+ALLOWED_SUPPORT_TYPES = (
+    "maddi_destek",
+    "veteriner_ulasim",
+    "gecici_yuva",
+    "paylasim",
+)
 
 _SCRIPT_STYLE_RE = re.compile(
     r"<(script|style|iframe|object|embed)\b[^>]*>.*?</\1\s*>",
@@ -24,6 +40,7 @@ _CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _MULTI_SPACE_RE = re.compile(r"[ \t\r\n]+")
 _MULTI_LINE_RE = re.compile(r"\n{3,}")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_PHONE_ALLOWED_RE = re.compile(r"^[0-9+\-() /]+$")
 
 
 class ValidationError(Exception):
@@ -246,3 +263,95 @@ def parse_optional_int(
         parsed = max_value
 
     return parsed
+
+
+def escape_like(term: str) -> str:
+    """SQL LIKE / ILIKE sorguları için joker karakterleri kaçışlar."""
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def validate_decimal(
+    value: Any,
+    field_label: str,
+    *,
+    field: str | None = None,
+    required: bool = False,
+    min_value: Decimal = Decimal("0.00"),
+    max_value: Decimal = Decimal("99999999.99"),
+    default: Decimal = Decimal("0.00"),
+) -> Decimal:
+    """Parasal/sayısal alanı güvenli Decimal (2 ondalık) olarak doğrular."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        if required:
+            raise ValidationError(f"{field_label} alanı zorunludur.", field=field)
+        return default
+
+    if isinstance(value, bool):
+        raise ValidationError(f"{field_label} geçerli bir sayı olmalıdır.", field=field)
+
+    try:
+        if isinstance(value, Decimal):
+            parsed = value
+        elif isinstance(value, (int, float)):
+            parsed = Decimal(str(value))
+        elif isinstance(value, str):
+            raw = sanitize_text(value).replace(",", ".")
+            parsed = Decimal(raw)
+        else:
+            raise ValidationError(f"{field_label} geçerli bir sayı olmalıdır.", field=field)
+    except InvalidOperation as exc:
+        raise ValidationError(f"{field_label} geçerli bir sayı olmalıdır.", field=field) from exc
+
+    if not parsed.is_finite():
+        raise ValidationError(f"{field_label} sonlu bir sayı olmalıdır.", field=field)
+
+    parsed = parsed.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    if parsed < min_value:
+        raise ValidationError(
+            f"{field_label} en az {min_value} olmalıdır.",
+            field=field,
+        )
+    if parsed > max_value:
+        raise ValidationError(
+            f"{field_label} en fazla {max_value} olabilir.",
+            field=field,
+        )
+
+    return parsed
+
+
+def validate_phone(
+    value: Any,
+    field_label: str,
+    *,
+    field: str | None = None,
+    required: bool = True,
+    max_length: int = 30,
+) -> str | None:
+    """Telefon veya acil ihbar numarasını (ör. 153, 444 06 01, 0378 ...) doğrular."""
+    cleaned = validate_text(
+        value,
+        field_label,
+        field=field,
+        required=required,
+        min_length=3,
+        max_length=max_length,
+    )
+    if cleaned is None:
+        return None
+
+    if not _PHONE_ALLOWED_RE.match(cleaned):
+        raise ValidationError(
+            f"{field_label} yalnızca rakam ve geçerli telefon karakterleri (+, -, (), boşluk) içermelidir.",
+            field=field,
+        )
+
+    digit_count = sum(1 for ch in cleaned if ch.isdigit())
+    if digit_count < 3 or digit_count > 15:
+        raise ValidationError(
+            f"{field_label} en az 3, en fazla 15 rakam içermelidir.",
+            field=field,
+        )
+
+    return cleaned

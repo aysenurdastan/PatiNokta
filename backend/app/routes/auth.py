@@ -164,7 +164,7 @@ def get_stats():
     total_cities = db.session.query(func.count(func.distinct(Location.city))).scalar() or 0
     open_polls = (
         db.session.query(func.count(TreatmentPoll.id))
-        .filter(TreatmentPoll.status == "open")
+        .filter(TreatmentPoll.status.in_(("aktif", "open")))
         .scalar()
         or 0
     )

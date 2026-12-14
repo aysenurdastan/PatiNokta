@@ -229,7 +229,7 @@ class TreatmentPoll(db.Model):
     animal_info = db.Column(db.Text, nullable=False)
     estimated_cost = db.Column(db.Numeric(10, 2), nullable=False, default=0)
     pledged_amount = db.Column(db.Numeric(10, 2), nullable=False, default=0)
-    status = db.Column(db.String(20), nullable=False, default="open", index=True)
+    status = db.Column(db.String(20), nullable=False, default="aktif", index=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utc_now, index=True)
 
     votes = db.relationship(

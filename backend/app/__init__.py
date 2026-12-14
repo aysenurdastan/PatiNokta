@@ -42,6 +42,21 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     # SQLAlchemy metadata kaydı için modelleri yükle
     from app import models  # noqa: F401
 
+    # Standart hata yöneticileri ve güvenlik başlıkları
+    from app.errors import register_error_handlers, register_security_headers
+
+    register_error_handlers(app)
+    register_security_headers(app)
+
+    # API Blueprint kayıtları
+    from app.routes.auth import auth_bp
+    from app.routes.locations import locations_bp
+    from app.routes.points import points_bp
+
+    app.register_blueprint(auth_bp)
+    app.register_blueprint(locations_bp)
+    app.register_blueprint(points_bp)
+
     @app.get("/api/health")
     @limiter.exempt
     def health_check():
@@ -60,46 +75,5 @@ def create_app(config_class: type[Config] = Config) -> Flask:
                 ),
                 503,
             )
-
-    @app.errorhandler(400)
-    def handle_bad_request(_error):
-        return (
-            jsonify({"error": "Geçersiz istek. Lütfen gönderilen verileri kontrol edin."}),
-            400,
-        )
-
-    @app.errorhandler(404)
-    def handle_not_found(_error):
-        return jsonify({"error": "Aradığınız kayıt veya uç nokta bulunamadı."}), 404
-
-    @app.errorhandler(405)
-    def handle_method_not_allowed(_error):
-        return (
-            jsonify({"error": "Bu işlem için kullanılan HTTP yöntemi desteklenmiyor."}),
-            405,
-        )
-
-    @app.errorhandler(429)
-    def handle_rate_limit(_error):
-        return (
-            jsonify(
-                {
-                    "error": "Çok fazla istek gönderdiniz. Lütfen kısa bir süre sonra tekrar deneyin."
-                }
-            ),
-            429,
-        )
-
-    @app.errorhandler(500)
-    def handle_internal_error(_error):
-        logger.exception("Sunucu hatası oluştu.")
-        return (
-            jsonify(
-                {
-                    "error": "Sunucu tarafında beklenmeyen bir hata oluştu. Lütfen daha sonra tekrar deneyin."
-                }
-            ),
-            500,
-        )
 
     return app

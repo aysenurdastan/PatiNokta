@@ -1,5 +1,6 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from sqlalchemy import or_
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from app import db
@@ -106,6 +107,20 @@ class FeedingPoint(db.Model):
         cascade="all, delete-orphan",
         order_by="VolunteerNote.created_at.desc()",
     )
+
+    @classmethod
+    def reset_expired(cls, reset_hours: int = 12) -> int:
+        """Belirtilen saatten eski 'fed' noktalarını tek toplu sorguda 'needs_food' yapar."""
+        cutoff = utc_now() - timedelta(hours=max(1, reset_hours))
+        updated = (
+            cls.query.filter(
+                cls.status == "fed",
+                or_(cls.last_fed_at.is_(None), cls.last_fed_at <= cutoff),
+            ).update({cls.status: "needs_food"}, synchronize_session=False)
+        )
+        if updated:
+            db.session.commit()
+        return updated
 
     def to_dict(self) -> dict:
         return {

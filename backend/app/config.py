@@ -35,6 +35,8 @@ class Config:
     )
 
     FEEDING_RESET_HOURS = int(os.getenv("FEEDING_RESET_HOURS", "12"))
+    ADMIN_TOKEN_MAX_AGE = int(os.getenv("ADMIN_TOKEN_MAX_AGE", "86400"))
+    MAX_CONTENT_LENGTH = 1 * 1024 * 1024  # 1 MB istek boyutu sınırı
 
     RATELIMIT_STORAGE_URI = os.getenv("RATELIMIT_STORAGE_URI", "memory://")
     RATELIMIT_HEADERS_ENABLED = True

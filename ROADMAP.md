@@ -56,7 +56,7 @@ Antigravity IDE `.agent/rules/` klasöründeki 4 kural dosyası tüm fazlarda ot
 ## 4. 10 Fazlı Geliştirme Planı ve İlerleme Takibi (TODO)
 
 - [x] **Faz 1:** [Proje Altyapısı, Genişletilmiş Veritabanı Modelleri, Migration ve `.env` Kurulumu](docs/roadmap/faz-01.md)
-- [ ] **Faz 2:** [Türkiye İl/İlçe/Mahalle Konum Altyapısı ve Besleme Noktaları REST API](docs/roadmap/faz-02.md)
+- [x] **Faz 2:** [Türkiye İl/İlçe/Mahalle Konum Altyapısı ve Besleme Noktaları REST API](docs/roadmap/faz-02.md)
 - [ ] **Faz 3:** [Gönüllü Sohbet (Chat) Odası ve Nokta İletişim Notları Backend API](docs/roadmap/faz-03.md)
 - [ ] **Faz 4:** [Yaralı Hayvan Tedavi Destek Anketi ve Belediye Veteriner İletişim Backend API](docs/roadmap/faz-04.md)
 - [ ] **Faz 5:** [Frontend Kurulumu, Tasarım Sistemi, Çok Sekmeli Navigasyon ve Ana Ekran](docs/roadmap/faz-05.md)

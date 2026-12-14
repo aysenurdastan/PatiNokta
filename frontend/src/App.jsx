@@ -1,0 +1,483 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  BookOpen,
+  HeartHandshake,
+  MessageCircle,
+  PawPrint,
+  RefreshCw,
+  Stethoscope,
+} from 'lucide-react';
+import EmptyState from './components/EmptyState';
+import FilterBar from './components/FilterBar';
+import Navbar from './components/Navbar';
+import Pagination from './components/Pagination';
+import PointCard from './components/PointCard';
+import SkeletonCard from './components/SkeletonCard';
+import StatsBar from './components/StatsBar';
+import TabPlaceholder from './components/TabPlaceholder';
+import Toast from './components/Toast';
+import { useDebounce } from './hooks/useDebounce';
+import {
+  extractErrorMessage,
+  fetchCities,
+  fetchDistricts,
+  fetchPoints,
+  fetchStats,
+} from './services/api';
+
+const INITIAL_FILTERS = {
+  city: '',
+  district: '',
+  q: '',
+  status: '',
+  animal_type: '',
+};
+
+const POINTS_PER_PAGE = 9;
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState('points');
+  const [filters, setFilters] = useState(INITIAL_FILTERS);
+  const [page, setPage] = useState(1);
+
+  const [cities, setCities] = useState([]);
+  const [districts, setDistricts] = useState([]);
+  const [loadingCities, setLoadingCities] = useState(true);
+  const [loadingDistricts, setLoadingDistricts] = useState(false);
+
+  const [stats, setStats] = useState(null);
+  const [loadingStats, setLoadingStats] = useState(true);
+
+  const [points, setPoints] = useState([]);
+  const [pagination, setPagination] = useState({
+    page: 1,
+    per_page: POINTS_PER_PAGE,
+    total: 0,
+    pages: 0,
+    has_next: false,
+    has_prev: false,
+  });
+  const [loadingPoints, setLoadingPoints] = useState(true);
+  const [pointsError, setPointsError] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const [toast, setToast] = useState(null);
+
+  const debouncedSearch = useDebounce(filters.q, 300);
+
+  const showToast = useCallback((message, type = 'info', title = '') => {
+    setToast({
+      id: Date.now(),
+      type,
+      title,
+      message,
+    });
+  }, []);
+
+  const clearToast = useCallback(() => {
+    setToast(null);
+  }, []);
+
+  // İller ve genel istatistikleri ilk açılışta çek
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadInitialMeta() {
+      setLoadingCities(true);
+      setLoadingStats(true);
+
+      const [citiesResult, statsResult] = await Promise.allSettled([
+        fetchCities(controller.signal),
+        fetchStats(controller.signal),
+      ]);
+
+      if (controller.signal.aborted) return;
+
+      if (citiesResult.status === 'fulfilled') {
+        setCities(citiesResult.value);
+      } else {
+        showToast(extractErrorMessage(citiesResult.reason), 'error');
+      }
+      setLoadingCities(false);
+
+      if (statsResult.status === 'fulfilled') {
+        setStats(statsResult.value);
+      }
+      setLoadingStats(false);
+    }
+
+    loadInitialMeta();
+    return () => controller.abort();
+  }, [refreshKey, showToast]);
+
+  // Seçilen ile göre ilçeleri dinamik çek
+  useEffect(() => {
+    if (!filters.city) {
+      setDistricts([]);
+      setLoadingDistricts(false);
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    setLoadingDistricts(true);
+
+    fetchDistricts(filters.city, controller.signal)
+      .then((list) => {
+        if (!controller.signal.aborted) {
+          setDistricts(list);
+        }
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted && error.code !== 'ERR_CANCELED') {
+          setDistricts([]);
+          showToast(extractErrorMessage(error), 'error');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoadingDistricts(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [filters.city, showToast]);
+
+  // Besleme noktalarını filtre + sayfalama ile canlı API'den çek
+  useEffect(() => {
+    if (activeTab !== 'points') return undefined;
+
+    const controller = new AbortController();
+    setLoadingPoints(true);
+    setPointsError('');
+
+    fetchPoints(
+      {
+        page,
+        per_page: POINTS_PER_PAGE,
+        city: filters.city,
+        district: filters.district,
+        status: filters.status,
+        animal_type: filters.animal_type,
+        q: debouncedSearch,
+      },
+      controller.signal,
+    )
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setPoints(data.items || []);
+        setPagination(
+          data.pagination || {
+            page: 1,
+            per_page: POINTS_PER_PAGE,
+            total: 0,
+            pages: 0,
+            has_next: false,
+            has_prev: false,
+          },
+        );
+      })
+      .catch((error) => {
+        if (controller.signal.aborted || error.code === 'ERR_CANCELED') return;
+        const msg = extractErrorMessage(error);
+        setPointsError(msg);
+        setPoints([]);
+        showToast(msg, 'error', 'Veri alınamadı');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoadingPoints(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [
+    activeTab,
+    page,
+    filters.city,
+    filters.district,
+    filters.status,
+    filters.animal_type,
+    debouncedSearch,
+    refreshKey,
+    showToast,
+  ]);
+
+  const urgentNotesInView = useMemo(
+    () =>
+      points.reduce((sum, point) => sum + (point.urgent_note_count ?? 0), 0),
+    [points],
+  );
+
+  const handleFilterChange = useCallback((field, value) => {
+    setPage(1);
+    setFilters((prev) => {
+      if (field === 'city') {
+        return { ...prev, city: value, district: '' };
+      }
+      return { ...prev, [field]: value };
+    });
+  }, []);
+
+  const handleResetFilters = useCallback(() => {
+    setFilters(INITIAL_FILTERS);
+    setPage(1);
+    showToast('Tüm filtreler temizlendi.', 'info');
+  }, [showToast]);
+
+  const handlePageChange = useCallback((nextPage) => {
+    setPage(nextPage);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleRefresh = useCallback(() => {
+    setRefreshKey((prev) => prev + 1);
+    showToast('Besleme noktaları yenileniyor...', 'info');
+  }, [showToast]);
+
+  const handleNewPointClick = useCallback(() => {
+    showToast(
+      'İl/ilçe/mahalle seçicili yeni besleme noktası ekleme formu Faz 6 kapsamında eklenecektir.',
+      'info',
+      'Yeni Nokta Ekleme',
+    );
+  }, [showToast]);
+
+  const handleAdminClick = useCallback(() => {
+    showToast(
+      'Yönetici girişi ve moderasyon paneli Faz 9 kapsamında aktif edilecektir.',
+      'info',
+      'Yönetici Paneli',
+    );
+  }, [showToast]);
+
+  const handleQuickFeedClick = useCallback(
+    (point) => {
+      showToast(
+        `"${point.title}" için tek tıkla besleme ve detay kayıt akışı Faz 6 kapsamında açılacaktır.`,
+        'info',
+        'Besleme İşlemi',
+      );
+    },
+    [showToast],
+  );
+
+  const handleSelectPoint = useCallback(
+    (point) => {
+      showToast(
+        `"${point.title}" besleme geçmişi ve gönüllü notları detay modalı Faz 6 kapsamında eklenecektir.`,
+        'info',
+        'Nokta Detayı',
+      );
+    },
+    [showToast],
+  );
+
+  const hasActiveFilters = Boolean(
+    filters.city ||
+      filters.district ||
+      filters.q.trim() ||
+      filters.status ||
+      filters.animal_type,
+  );
+
+  return (
+    <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-slate-900">
+      <Navbar
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        onNewPointClick={handleNewPointClick}
+        onAdminClick={handleAdminClick}
+        openPollsCount={stats?.open_polls ?? 0}
+      />
+
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        {activeTab === 'points' && (
+          <div className="space-y-6">
+            {/* Üst Tanıtım Başlığı */}
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+              <div>
+                <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+                  Besleme Noktaları
+                </h1>
+                <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-slate-600">
+                  Türkiye genelindeki sokak hayvanı besleme noktalarının anlık
+                  durumunu takip edin, bölgenizdeki ihtiyaçlara hızla ulaşın.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleRefresh}
+                disabled={loadingPoints}
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 self-start rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-card transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 sm:self-auto"
+              >
+                <RefreshCw
+                  className={`h-4 w-4 ${loadingPoints ? 'animate-spin text-[#15803D]' : 'text-slate-500'}`}
+                  aria-hidden="true"
+                />
+                <span>Listeyi Yenile</span>
+              </button>
+            </div>
+
+            {/* 4 Özet İstatistik Kartı */}
+            <StatsBar
+              stats={stats}
+              isLoading={loadingStats}
+              activeStatusFilter={filters.status}
+              urgentNotesInView={urgentNotesInView}
+              onSelectStatusFilter={(statusValue) =>
+                handleFilterChange('status', statusValue)
+              }
+              onOpenPollsTab={() => setActiveTab('polls')}
+            />
+
+            {/* Filtre ve Arama Çubuğu */}
+            <FilterBar
+              cities={cities}
+              districts={districts}
+              loadingCities={loadingCities}
+              loadingDistricts={loadingDistricts}
+              filters={filters}
+              onChangeFilter={handleFilterChange}
+              onResetFilters={handleResetFilters}
+              totalResults={pagination.total}
+              isFetching={loadingPoints}
+            />
+
+            {/* Besleme Noktaları Izgarası */}
+            <section aria-label="Besleme noktaları listesi">
+              {loadingPoints ? (
+                <SkeletonCard count={6} />
+              ) : pointsError ? (
+                <EmptyState
+                  icon={AlertTriangle}
+                  title="Besleme noktaları yüklenemedi"
+                  description={pointsError}
+                  actionLabel="Tekrar Dene"
+                  onAction={handleRefresh}
+                />
+              ) : points.length === 0 ? (
+                <EmptyState
+                  icon={PawPrint}
+                  title={
+                    hasActiveFilters
+                      ? 'Filtrelere uygun nokta bulunamadı'
+                      : 'Henüz besleme noktası eklenmemiş'
+                  }
+                  description={
+                    hasActiveFilters
+                      ? 'Seçtiğiniz il, ilçe veya arama kriterleriyle eşleşen besleme noktası yok. Filtreleri sıfırlayarak tüm noktaları görüntüleyebilirsiniz.'
+                      : 'Türkiye genelinde ilk besleme noktasını ekleyerek gönüllü dayanışmasını başlatabilirsiniz.'
+                  }
+                  actionLabel={
+                    hasActiveFilters ? 'Filtreleri Temizle' : 'Yeni Nokta Ekle'
+                  }
+                  onAction={
+                    hasActiveFilters ? handleResetFilters : handleNewPointClick
+                  }
+                />
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+                    {points.map((point) => (
+                      <PointCard
+                        key={point.id}
+                        point={point}
+                        onSelectPoint={handleSelectPoint}
+                        onQuickFeedClick={handleQuickFeedClick}
+                      />
+                    ))}
+                  </div>
+
+                  <Pagination
+                    pagination={pagination}
+                    onPageChange={handlePageChange}
+                  />
+                </>
+              )}
+            </section>
+          </div>
+        )}
+
+        {activeTab === 'chat' && (
+          <TabPlaceholder
+            icon={MessageCircle}
+            badge="Faz 7 · Gönüllü İletişim Ağı"
+            title="Gönüllü Sohbet Odaları"
+            description="Türkiye geneli ve il bazlı sohbet odaları üzerinden yakındaki gönüllülerle mama paylaşımı, nöbet planlaması ve acil durum koordinasyonu yapabileceksiniz."
+            accentClass="bg-[#F0F9FF] text-[#0284C7] border-sky-200"
+            highlights={[
+              '81 il için ayrı oda ve Genel sohbet kanalı',
+              'Hafif periyodik yenileme (sekme pasifken duraklama)',
+              'Güvenli, spam korumalı anlık mesajlaşma',
+            ]}
+            onBackToPoints={() => setActiveTab('points')}
+          />
+        )}
+
+        {activeTab === 'polls' && (
+          <TabPlaceholder
+            icon={HeartHandshake}
+            badge={`Faz 8 · ${stats?.open_polls ?? 0} Aktif Destek Anketi`}
+            title="Yaralı Hayvan Tedavi Destek Anketleri"
+            description="Tedaviye ihtiyacı olan sokak hayvanları için tahmini masraf paylaşımı, veteriner ulaşımı ve geçici yuva dayanışma anketleri burada yer alacaktır."
+            accentClass="bg-[#FFFBEB] text-[#D97706] border-amber-200"
+            highlights={[
+              'Canlı destek ilerleme çubuğu ve katılımcı listesi',
+              'Maddi destek, ulaşım, geçici yuva ve paylaşım seçenekleri',
+              'Şeffaf tedavi durumu takibi',
+            ]}
+            onBackToPoints={() => setActiveTab('points')}
+          />
+        )}
+
+        {activeTab === 'vets' && (
+          <TabPlaceholder
+            icon={Stethoscope}
+            badge={`Faz 8 · ${stats?.total_vets ?? 0} Kayıtlı Kurum`}
+            title="Belediye Veteriner Rehberi"
+            description="İl ve ilçe bazlı belediye veteriner işleri müdürlükleri, 7/24 acil ihbar hatları ve tek dokunuşla aranabilir telefon rehberi burada listelenecektir."
+            accentClass="bg-[#F0F9FF] text-[#0284C7] border-sky-200"
+            highlights={[
+              'Mobilde tek tıkla arama (tel:) desteği',
+              'İl/ilçe filtreli belediye veteriner listesi',
+              'Gönüllü katkısıyla yeni kurum bilgisi ekleme',
+            ]}
+            onBackToPoints={() => setActiveTab('points')}
+          />
+        )}
+
+        {activeTab === 'guides' && (
+          <TabPlaceholder
+            icon={BookOpen}
+            badge="Faz 9 · Bilinçli Bakım & Beslenme"
+            title="Bakım & Beslenme Rehberi"
+            description="Yavru kedi/köpek ilk yardım ve bakım adımları, sokak hayvanları için güvenli ve yasaklı yiyecekler listesi ile mevsimsel uyarılar bu sekmede sunulacaktır."
+            accentClass="bg-[#F0FDF4] text-[#15803D] border-green-200"
+            highlights={[
+              'Güvenli ✅ ve Yasaklı ⛔ yiyecekler hızlı rehberi',
+              'Yavru kedi ve köpek acil bakım yönergeleri',
+              'Yaz sıcakları ve kış soğukları için mevsimsel uyarılar',
+            ]}
+            onBackToPoints={() => setActiveTab('points')}
+          />
+        )}
+      </main>
+
+      <footer className="mt-12 border-t border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
+          <p className="font-medium text-slate-600">
+            PatiNokta · Sokak Hayvanları İçin Gönüllü Dayanışma Platformu
+          </p>
+          <p>
+            Besleme durumları her {stats?.feeding_reset_hours ?? 12} saatte bir
+            otomatik olarak güncellenir.
+          </p>
+        </div>
+      </footer>
+
+      <Toast toast={toast} onClose={clearToast} />
+    </div>
+  );
+}

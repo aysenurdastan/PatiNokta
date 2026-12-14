@@ -59,7 +59,7 @@ Antigravity IDE `.agent/rules/` klasöründeki 4 kural dosyası tüm fazlarda ot
 - [x] **Faz 2:** [Türkiye İl/İlçe/Mahalle Konum Altyapısı ve Besleme Noktaları REST API](docs/roadmap/faz-02.md)
 - [x] **Faz 3:** [Gönüllü Sohbet (Chat) Odası ve Nokta İletişim Notları Backend API](docs/roadmap/faz-03.md)
 - [x] **Faz 4:** [Yaralı Hayvan Tedavi Destek Anketi ve Belediye Veteriner İletişim Backend API](docs/roadmap/faz-04.md)
-- [ ] **Faz 5:** [Frontend Kurulumu, Tasarım Sistemi, Çok Sekmeli Navigasyon ve Ana Ekran](docs/roadmap/faz-05.md)
+- [x] **Faz 5:** [Frontend Kurulumu, Tasarım Sistemi, Çok Sekmeli Navigasyon ve Ana Ekran](docs/roadmap/faz-05.md)
 - [ ] **Faz 6:** [İl/İlçe/Mahalle Seçicili Yeni Nokta Ekleme, Tek Tıkla Besleme ve Detay Modalı](docs/roadmap/faz-06.md)
 - [ ] **Faz 7:** [Gönüllü Sohbet (Chat) Ekranı ve Bölge Bazlı Mesajlaşma Arayüzü](docs/roadmap/faz-07.md)
 - [ ] **Faz 8:** [Yaralı Hayvan Tedavi Destek Anketi ve Belediye Veteriner Rehberi Arayüzü](docs/roadmap/faz-08.md)

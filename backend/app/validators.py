@@ -190,3 +190,59 @@ def parse_pagination(
 
     per_page = min(per_page, max_per_page)
     return page, per_page
+
+
+def validate_bool(
+    value: Any,
+    field_label: str,
+    *,
+    field: str | None = None,
+    default: bool = False,
+) -> bool:
+    """Boolean alanı doğrular."""
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in ("true", "1", "evet"):
+            return True
+        if normalized in ("false", "0", "hayır", "hayir"):
+            return False
+    raise ValidationError(
+        f"{field_label} alanı geçerli bir doğru/yanlış (boolean) değeri olmalıdır.",
+        field=field,
+    )
+
+
+def parse_optional_int(
+    raw_value: Any,
+    field_label: str,
+    *,
+    field: str | None = None,
+    min_value: int | None = None,
+    max_value: int | None = None,
+    default: int | None = None,
+) -> int | None:
+    """Sorgu parametresinden isteğe bağlı tam sayı değerini güvenli şekilde ayrıştırır."""
+    if raw_value is None or (isinstance(raw_value, str) and not raw_value.strip()):
+        return default
+
+    try:
+        parsed = int(raw_value)
+    except (TypeError, ValueError) as exc:
+        raise ValidationError(
+            f"{field_label} geçerli bir tam sayı olmalıdır.",
+            field=field,
+        ) from exc
+
+    if min_value is not None and parsed < min_value:
+        raise ValidationError(
+            f"{field_label} en az {min_value} olmalıdır.",
+            field=field,
+        )
+    if max_value is not None and parsed > max_value:
+        parsed = max_value
+
+    return parsed

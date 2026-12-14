@@ -206,7 +206,10 @@ def get_point_detail(point_id: int):
 
     data = point.to_dict()
     logs = point.feeding_logs[:20]
-    notes = point.volunteer_notes[:20]
+    notes = sorted(
+        point.volunteer_notes,
+        key=lambda n: (not n.is_urgent, -(n.id or 0)),
+    )[:20]
     data["feeding_count"] = len(point.feeding_logs)
     data["note_count"] = len(point.volunteer_notes)
     data["urgent_note_count"] = sum(1 for note in point.volunteer_notes if note.is_urgent)

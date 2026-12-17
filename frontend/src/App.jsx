@@ -2,10 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import {
   AlertTriangle,
   BookOpen,
-  HeartHandshake,
   PawPrint,
   RefreshCw,
-  Stethoscope,
 } from 'lucide-react';
 import AddPointModal from './components/AddPointModal';
 import EmptyState from './components/EmptyState';
@@ -32,6 +30,8 @@ import {
 } from './services/api';
 
 const ChatPage = lazy(() => import('./pages/ChatPage'));
+const TreatmentPollsPage = lazy(() => import('./pages/TreatmentPollsPage'));
+const VetContactsPage = lazy(() => import('./pages/VetContactsPage'));
 
 const INITIAL_FILTERS = {
   city: '',
@@ -74,6 +74,8 @@ export default function App() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [feedTargetPoint, setFeedTargetPoint] = useState(null);
   const [detailTargetPoint, setDetailTargetPoint] = useState(null);
+  const [pollsPrefill, setPollsPrefill] = useState({ city: '', district: '', title: '' });
+  const [vetsPrefill, setVetsPrefill] = useState({ city: '', district: '' });
 
   const [toast, setToast] = useState(null);
   const [adminUser, setAdminUser] = useState(null);
@@ -456,9 +458,32 @@ export default function App() {
     [showToast],
   );
 
+  const handleRefreshStats = useCallback(() => {
+    fetchStats()
+      .then((data) => setStats(data))
+      .catch(() => {
+        // İstatistik tazeleme hatası ana akışı kesmez
+      });
+  }, []);
+
+  const handleSelectTab = useCallback((tab) => {
+    setActiveTab(tab);
+    if (tab !== 'polls') {
+      setPollsPrefill({ city: '', district: '', title: '' });
+    }
+    if (tab !== 'vets') {
+      setVetsPrefill({ city: '', district: '' });
+    }
+  }, []);
+
   const handleNavigateToPollsFromPoint = useCallback(
     (point) => {
       setDetailTargetPoint(null);
+      setPollsPrefill({
+        city: point.city || '',
+        district: point.district || '',
+        title: point.title ? `${point.title} – Tedavi Desteği` : '',
+      });
       setActiveTab('polls');
       showToast(
         `${point.city} / ${point.district} – "${point.title}" için Tedavi Anketleri sekmesine geçildi.`,
@@ -472,6 +497,10 @@ export default function App() {
   const handleNavigateToVetsFromPoint = useCallback(
     (point) => {
       setDetailTargetPoint(null);
+      setVetsPrefill({
+        city: point.city || '',
+        district: point.district || '',
+      });
       setActiveTab('vets');
       showToast(
         `${point.city} / ${point.district} bölgesi için Belediye Veterinerleri sekmesine geçildi.`,
@@ -494,7 +523,7 @@ export default function App() {
     <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-slate-900">
       <Navbar
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={handleSelectTab}
         onNewPointClick={handleNewPointClick}
         onAdminClick={handleAdminClick}
         openPollsCount={stats?.open_polls ?? 0}
@@ -622,35 +651,30 @@ export default function App() {
         )}
 
         {activeTab === 'polls' && (
-          <TabPlaceholder
-            icon={HeartHandshake}
-            badge={`Faz 8 · ${stats?.open_polls ?? 0} Aktif Destek Anketi`}
-            title="Yaralı Hayvan Tedavi Destek Anketleri"
-            description="Tedaviye ihtiyacı olan sokak hayvanları için tahmini masraf paylaşımı, veteriner ulaşımı ve geçici yuva dayanışma anketleri burada yer alacaktır."
-            accentClass="bg-[#FFFBEB] text-[#D97706] border-amber-200"
-            highlights={[
-              'Canlı destek ilerleme çubuğu ve katılımcı listesi',
-              'Maddi destek, ulaşım, geçici yuva ve paylaşım seçenekleri',
-              'Şeffaf tedavi durumu takibi',
-            ]}
-            onBackToPoints={() => setActiveTab('points')}
-          />
+          <Suspense fallback={<SkeletonCard count={6} ariaLabel="Tedavi destek anketleri yükleniyor" />}>
+            <TreatmentPollsPage
+              cities={cities}
+              loadingCities={loadingCities}
+              defaultCity={pollsPrefill.city}
+              defaultDistrict={pollsPrefill.district}
+              prefillPointTitle={pollsPrefill.title}
+              isAdmin={Boolean(adminUser)}
+              onShowToast={showToast}
+              onStatsChanged={handleRefreshStats}
+            />
+          </Suspense>
         )}
 
         {activeTab === 'vets' && (
-          <TabPlaceholder
-            icon={Stethoscope}
-            badge={`Faz 8 · ${stats?.total_vets ?? 0} Kayıtlı Kurum`}
-            title="Belediye Veteriner Rehberi"
-            description="İl ve ilçe bazlı belediye veteriner işleri müdürlükleri, 7/24 acil ihbar hatları ve tek dokunuşla aranabilir telefon rehberi burada listelenecektir."
-            accentClass="bg-[#F0F9FF] text-[#0284C7] border-sky-200"
-            highlights={[
-              'Mobilde tek tıkla arama (tel:) desteği',
-              'İl/ilçe filtreli belediye veteriner listesi',
-              'Gönüllü katkısıyla yeni kurum bilgisi ekleme',
-            ]}
-            onBackToPoints={() => setActiveTab('points')}
-          />
+          <Suspense fallback={<SkeletonCard count={6} ariaLabel="Belediye veterinerleri yükleniyor" />}>
+            <VetContactsPage
+              cities={cities}
+              loadingCities={loadingCities}
+              defaultCity={vetsPrefill.city}
+              defaultDistrict={vetsPrefill.district}
+              onShowToast={showToast}
+            />
+          </Suspense>
         )}
 
         {activeTab === 'guides' && (

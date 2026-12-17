@@ -1,9 +1,12 @@
-export default function SkeletonCard({ count = 6 }) {
+export default function SkeletonCard({
+  count = 6,
+  ariaLabel = 'Besleme noktaları yükleniyor',
+}) {
   return (
     <div
       className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3"
       aria-busy="true"
-      aria-label="Besleme noktaları yükleniyor"
+      aria-label={ariaLabel}
     >
       {Array.from({ length: count }).map((_, index) => (
         <div

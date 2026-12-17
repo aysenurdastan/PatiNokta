@@ -232,6 +232,11 @@ export async function fetchPolls(params = {}, signal) {
   return data;
 }
 
+export async function fetchPollDetail(pollId, signal) {
+  const { data } = await api.get(`/polls/${pollId}`, { signal });
+  return data;
+}
+
 export async function createPoll(payload) {
   const { data } = await api.post('/polls', payload);
   return data;
@@ -239,6 +244,11 @@ export async function createPoll(payload) {
 
 export async function votePoll(pollId, payload) {
   const { data } = await api.post(`/polls/${pollId}/vote`, payload);
+  return data;
+}
+
+export async function updatePollStatus(pollId, status = 'tamamlandi') {
+  const { data } = await api.patch(`/polls/${pollId}/status`, { status });
   return data;
 }
 

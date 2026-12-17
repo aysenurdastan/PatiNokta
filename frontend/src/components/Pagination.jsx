@@ -22,7 +22,12 @@ function buildPageNumbers(currentPage, totalPages) {
   return result;
 }
 
-export default function Pagination({ pagination, onPageChange }) {
+export default function Pagination({
+  pagination,
+  onPageChange,
+  itemLabel = 'besleme noktası',
+  itemLabelFrom = 'noktadan',
+}) {
   if (!pagination || pagination.total === 0) {
     return null;
   }
@@ -37,7 +42,7 @@ export default function Pagination({ pagination, onPageChange }) {
     return (
       <div className="mt-6 flex items-center justify-center text-sm text-slate-500">
         Toplam <span className="mx-1 font-semibold text-slate-700">{total}</span>{' '}
-        besleme noktası gösteriliyor.
+        {itemLabel} gösteriliyor.
       </div>
     );
   }
@@ -50,7 +55,7 @@ export default function Pagination({ pagination, onPageChange }) {
       className="mt-8 flex flex-col items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-card sm:flex-row sm:px-5"
     >
       <p className="text-sm text-slate-600">
-        Toplam <span className="font-semibold text-slate-900">{total}</span> noktadan{' '}
+        Toplam <span className="font-semibold text-slate-900">{total}</span> {itemLabelFrom}{' '}
         <span className="font-semibold text-slate-900">
           {startItem}–{endItem}
         </span>{' '}

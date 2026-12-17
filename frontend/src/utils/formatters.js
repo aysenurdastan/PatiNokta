@@ -163,3 +163,57 @@ export function getDensityMeta(density) {
     }
   );
 }
+
+export function formatCurrency(amount) {
+  const numeric = Number(amount);
+  const safeValue = Number.isFinite(numeric) ? numeric : 0;
+  return new Intl.NumberFormat('tr-TR', {
+    style: 'currency',
+    currency: 'TRY',
+    minimumFractionDigits: safeValue % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(safeValue);
+}
+
+export function toTelHref(phone) {
+  if (typeof phone !== 'string') return '';
+  const trimmed = phone.trim();
+  if (!trimmed || !/^[0-9+\-() /]+$/.test(trimmed)) return '';
+  const hasLeadingPlus = trimmed.startsWith('+');
+  const digits = trimmed.replace(/\D/g, '');
+  if (!digits) return '';
+  return `tel:${hasLeadingPlus ? '+' : ''}${digits}`;
+}
+
+export const SUPPORT_TYPE_META = {
+  maddi_destek: {
+    label: 'Maddi Destek Taahhüdü',
+    shortLabel: 'Maddi Destek',
+    badgeClass: 'bg-[#FFFBEB] text-[#B45309] border-amber-200',
+  },
+  veteriner_ulasim: {
+    label: 'Veteriner Ulaşımı',
+    shortLabel: 'Ulaşım',
+    badgeClass: 'bg-[#F0F9FF] text-[#0369A1] border-sky-200',
+  },
+  gecici_yuva: {
+    label: 'Geçici Yuva',
+    shortLabel: 'Geçici Yuva',
+    badgeClass: 'bg-[#F0FDF4] text-[#15803D] border-green-200',
+  },
+  paylasim: {
+    label: 'Duyuru Paylaşımı',
+    shortLabel: 'Paylaşım',
+    badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+  },
+};
+
+export function getSupportTypeMeta(supportType) {
+  return (
+    SUPPORT_TYPE_META[supportType] || {
+      label: supportType || 'Destek',
+      shortLabel: supportType || 'Destek',
+      badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+    }
+  );
+}

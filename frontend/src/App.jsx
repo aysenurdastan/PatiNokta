@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
   HeartHandshake,
-  MessageCircle,
   PawPrint,
   RefreshCw,
   Stethoscope,
@@ -22,12 +21,17 @@ import TabPlaceholder from './components/TabPlaceholder';
 import Toast from './components/Toast';
 import { useDebounce } from './hooks/useDebounce';
 import {
+  ADMIN_TOKEN_EVENT,
   extractErrorMessage,
+  fetchAdminMe,
   fetchCities,
   fetchDistricts,
   fetchPoints,
   fetchStats,
+  getAdminToken,
 } from './services/api';
+
+const ChatPage = lazy(() => import('./pages/ChatPage'));
 
 const INITIAL_FILTERS = {
   city: '',
@@ -72,6 +76,7 @@ export default function App() {
   const [detailTargetPoint, setDetailTargetPoint] = useState(null);
 
   const [toast, setToast] = useState(null);
+  const [adminUser, setAdminUser] = useState(null);
 
   const debouncedSearch = useDebounce(filters.q, 300);
 
@@ -86,6 +91,40 @@ export default function App() {
 
   const clearToast = useCallback(() => {
     setToast(null);
+  }, []);
+
+  // Oturumda yönetici tokenı varsa sunucu üzerinden doğrula
+  useEffect(() => {
+    let controller = null;
+
+    const verifyAdminSession = () => {
+      controller?.abort();
+      const token = getAdminToken();
+      if (!token) {
+        setAdminUser(null);
+        return;
+      }
+
+      controller = new AbortController();
+      fetchAdminMe(controller.signal)
+        .then((data) => {
+          if (controller?.signal.aborted) return;
+          const user = data?.user;
+          setAdminUser(user && user.role === 'admin' ? user : null);
+        })
+        .catch(() => {
+          if (!controller?.signal.aborted) {
+            setAdminUser(null);
+          }
+        });
+    };
+
+    verifyAdminSession();
+    window.addEventListener(ADMIN_TOKEN_EVENT, verifyAdminSession);
+    return () => {
+      controller?.abort();
+      window.removeEventListener(ADMIN_TOKEN_EVENT, verifyAdminSession);
+    };
   }, []);
 
   // İller ve genel istatistikleri ilk açılışta çek
@@ -571,19 +610,15 @@ export default function App() {
         )}
 
         {activeTab === 'chat' && (
-          <TabPlaceholder
-            icon={MessageCircle}
-            badge="Faz 7 · Gönüllü İletişim Ağı"
-            title="Gönüllü Sohbet Odaları"
-            description="Türkiye geneli ve il bazlı sohbet odaları üzerinden yakındaki gönüllülerle mama paylaşımı, nöbet planlaması ve acil durum koordinasyonu yapabileceksiniz."
-            accentClass="bg-[#F0F9FF] text-[#0284C7] border-sky-200"
-            highlights={[
-              '81 il için ayrı oda ve Genel sohbet kanalı',
-              'Hafif periyodik yenileme (sekme pasifken duraklama)',
-              'Güvenli, spam korumalı anlık mesajlaşma',
-            ]}
-            onBackToPoints={() => setActiveTab('points')}
-          />
+          <Suspense fallback={<SkeletonCard count={3} />}>
+            <ChatPage
+              cities={cities}
+              loadingCities={loadingCities}
+              defaultCity={filters.city}
+              isAdmin={Boolean(adminUser)}
+              onShowToast={showToast}
+            />
+          </Suspense>
         )}
 
         {activeTab === 'polls' && (

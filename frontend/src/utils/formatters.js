@@ -57,6 +57,50 @@ export function formatDateTime(isoString) {
   });
 }
 
+export function formatClockTime(isoString) {
+  if (!isoString) {
+    return '';
+  }
+  const parsed = new Date(isoString);
+  if (Number.isNaN(parsed.getTime())) {
+    return '';
+  }
+  return parsed.toLocaleTimeString('tr-TR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export function formatDateSeparator(isoString) {
+  if (!isoString) {
+    return '';
+  }
+  const parsed = new Date(isoString);
+  if (Number.isNaN(parsed.getTime())) {
+    return '';
+  }
+
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfTarget = new Date(
+    parsed.getFullYear(),
+    parsed.getMonth(),
+    parsed.getDate(),
+  );
+  const diffDays = Math.round(
+    (startOfToday.getTime() - startOfTarget.getTime()) / (1000 * 60 * 60 * 24),
+  );
+
+  if (diffDays === 0) return 'Bugün';
+  if (diffDays === 1) return 'Dün';
+
+  return parsed.toLocaleDateString('tr-TR', {
+    day: 'numeric',
+    month: 'long',
+    year: parsed.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+  });
+}
+
 export function stripHtmlTags(value) {
   if (typeof value !== 'string') {
     return '';

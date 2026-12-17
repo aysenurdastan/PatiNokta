@@ -27,12 +27,17 @@ export function getAdminToken() {
   }
 }
 
+export const ADMIN_TOKEN_EVENT = 'patinokta:admin-token-changed';
+
 export function setAdminToken(token) {
   try {
     if (token) {
       sessionStorage.setItem(ADMIN_TOKEN_STORAGE_KEY, token);
     } else {
       sessionStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(ADMIN_TOKEN_EVENT));
     }
   } catch {
     // Tarayıcı depolama erişimi kısıtlıysa sessizce devam et
@@ -210,6 +215,11 @@ export async function fetchChatMessages(params = {}, signal) {
 
 export async function sendChatMessage(payload) {
   const { data } = await api.post('/chat/messages', payload);
+  return data;
+}
+
+export async function deleteChatMessage(messageId) {
+  const { data } = await api.delete(`/chat/messages/${messageId}`);
   return data;
 }
 

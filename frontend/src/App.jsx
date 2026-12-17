@@ -8,11 +8,14 @@ import {
   RefreshCw,
   Stethoscope,
 } from 'lucide-react';
+import AddPointModal from './components/AddPointModal';
 import EmptyState from './components/EmptyState';
+import FeedModal from './components/FeedModal';
 import FilterBar from './components/FilterBar';
 import Navbar from './components/Navbar';
 import Pagination from './components/Pagination';
 import PointCard from './components/PointCard';
+import PointDetailModal from './components/PointDetailModal';
 import SkeletonCard from './components/SkeletonCard';
 import StatsBar from './components/StatsBar';
 import TabPlaceholder from './components/TabPlaceholder';
@@ -61,6 +64,12 @@ export default function App() {
   const [loadingPoints, setLoadingPoints] = useState(true);
   const [pointsError, setPointsError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
+  const [locationsVersion, setLocationsVersion] = useState(0);
+  const [detailReloadVersion, setDetailReloadVersion] = useState(0);
+
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [feedTargetPoint, setFeedTargetPoint] = useState(null);
+  const [detailTargetPoint, setDetailTargetPoint] = useState(null);
 
   const [toast, setToast] = useState(null);
 
@@ -141,7 +150,7 @@ export default function App() {
       });
 
     return () => controller.abort();
-  }, [filters.city, showToast]);
+  }, [filters.city, locationsVersion, showToast]);
 
   // Besleme noktalarını filtre + sayfalama ile canlı API'den çek
   useEffect(() => {
@@ -236,12 +245,8 @@ export default function App() {
   }, [showToast]);
 
   const handleNewPointClick = useCallback(() => {
-    showToast(
-      'İl/ilçe/mahalle seçicili yeni besleme noktası ekleme formu Faz 6 kapsamında eklenecektir.',
-      'info',
-      'Yeni Nokta Ekleme',
-    );
-  }, [showToast]);
+    setIsAddModalOpen(true);
+  }, []);
 
   const handleAdminClick = useCallback(() => {
     showToast(
@@ -251,23 +256,188 @@ export default function App() {
     );
   }, [showToast]);
 
-  const handleQuickFeedClick = useCallback(
-    (point) => {
+  const handleQuickFeedClick = useCallback((point) => {
+    setFeedTargetPoint(point);
+  }, []);
+
+  const handleSelectPoint = useCallback((point) => {
+    setDetailTargetPoint(point);
+  }, []);
+
+  const handlePointCreated = useCallback(
+    (response) => {
+      const createdPoint = response?.point;
+      const locationCreated = Boolean(response?.location_created);
+
+      // Yeni eklenen nokta aktif filtrelerle gizleniyorsa çakışan filtreleri temizle
+      if (createdPoint) {
+        setFilters((prev) => {
+          const next = { ...prev };
+          let changed = false;
+
+          if (prev.city && createdPoint.city && prev.city !== createdPoint.city) {
+            next.city = '';
+            next.district = '';
+            changed = true;
+          } else if (
+            prev.district &&
+            createdPoint.district &&
+            prev.district.toLocaleLowerCase('tr-TR') !==
+              createdPoint.district.toLocaleLowerCase('tr-TR')
+          ) {
+            next.district = '';
+            changed = true;
+          }
+
+          if (prev.status === 'fed') {
+            next.status = '';
+            changed = true;
+          }
+
+          if (
+            prev.animal_type &&
+            createdPoint.animal_type &&
+            prev.animal_type !== createdPoint.animal_type
+          ) {
+            next.animal_type = '';
+            changed = true;
+          }
+
+          if (prev.q.trim()) {
+            const needle = prev.q.trim().toLocaleLowerCase('tr-TR');
+            const haystack = [
+              createdPoint.title,
+              createdPoint.city,
+              createdPoint.district,
+              createdPoint.neighborhood,
+              createdPoint.address_note,
+            ]
+              .filter(Boolean)
+              .join(' ')
+              .toLocaleLowerCase('tr-TR');
+            if (!haystack.includes(needle)) {
+              next.q = '';
+              changed = true;
+            }
+          }
+
+          return changed ? next : prev;
+        });
+      }
+
+      setPage(1);
+      setActiveTab('points');
+      setRefreshKey((prev) => prev + 1);
+      if (locationCreated) {
+        setLocationsVersion((prev) => prev + 1);
+      }
+
       showToast(
-        `"${point.title}" için tek tıkla besleme ve detay kayıt akışı Faz 6 kapsamında açılacaktır.`,
-        'info',
-        'Besleme İşlemi',
+        locationCreated
+          ? `"${createdPoint?.title || 'Yeni nokta'}" ve yeni konum bilgisi başarıyla kaydedildi.`
+          : response?.message || 'Besleme noktası başarıyla eklendi.',
+        'success',
+        'Nokta Eklendi',
       );
     },
     [showToast],
   );
 
-  const handleSelectPoint = useCallback(
-    (point) => {
+  const handlePointFed = useCallback(
+    (response) => {
+      const updatedPoint = response?.point;
+      if (updatedPoint) {
+        setPoints((prev) =>
+          prev.map((item) =>
+            item.id === updatedPoint.id
+              ? {
+                  ...item,
+                  ...updatedPoint,
+                  feeding_count: (item.feeding_count ?? 0) + 1,
+                }
+              : item,
+          ),
+        );
+        setDetailTargetPoint((prev) =>
+          prev && prev.id === updatedPoint.id
+            ? {
+                ...prev,
+                ...updatedPoint,
+                feeding_count: (prev.feeding_count ?? 0) + 1,
+              }
+            : prev,
+        );
+        setDetailReloadVersion((prev) => prev + 1);
+      }
+
+      setRefreshKey((prev) => prev + 1);
       showToast(
-        `"${point.title}" besleme geçmişi ve gönüllü notları detay modalı Faz 6 kapsamında eklenecektir.`,
+        response?.message || 'Besleme kaydı oluşturuldu. Emeğiniz için teşekkürler!',
+        'success',
+        'Besleme Yapıldı',
+      );
+    },
+    [showToast],
+  );
+
+  const handleNoteCreated = useCallback(
+    (pointId, createdNote, serverMessage) => {
+      const isUrgentNote = Boolean(createdNote?.is_urgent);
+      setPoints((prev) =>
+        prev.map((item) =>
+          item.id === pointId
+            ? {
+                ...item,
+                note_count: (item.note_count ?? 0) + 1,
+                urgent_note_count:
+                  (item.urgent_note_count ?? 0) + (isUrgentNote ? 1 : 0),
+              }
+            : item,
+        ),
+      );
+      setDetailTargetPoint((prev) =>
+        prev && prev.id === pointId
+          ? {
+              ...prev,
+              note_count: (prev.note_count ?? 0) + 1,
+              urgent_note_count:
+                (prev.urgent_note_count ?? 0) + (isUrgentNote ? 1 : 0),
+            }
+          : prev,
+      );
+      showToast(
+        serverMessage ||
+          (isUrgentNote
+            ? 'Acil durum notu başarıyla eklendi.'
+            : 'Gönüllü notu başarıyla eklendi.'),
+        isUrgentNote ? 'warning' : 'success',
+        isUrgentNote ? 'Acil Bildirim' : 'Not Eklendi',
+      );
+    },
+    [showToast],
+  );
+
+  const handleNavigateToPollsFromPoint = useCallback(
+    (point) => {
+      setDetailTargetPoint(null);
+      setActiveTab('polls');
+      showToast(
+        `${point.city} / ${point.district} – "${point.title}" için Tedavi Anketleri sekmesine geçildi.`,
+        'warning',
+        'Tedavi Destek Anketi',
+      );
+    },
+    [showToast],
+  );
+
+  const handleNavigateToVetsFromPoint = useCallback(
+    (point) => {
+      setDetailTargetPoint(null);
+      setActiveTab('vets');
+      showToast(
+        `${point.city} / ${point.district} bölgesi için Belediye Veterinerleri sekmesine geçildi.`,
         'info',
-        'Nokta Detayı',
+        'Belediye Veterinerleri',
       );
     },
     [showToast],
@@ -476,6 +646,34 @@ export default function App() {
           </p>
         </div>
       </footer>
+
+      <AddPointModal
+        isOpen={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        cities={cities}
+        loadingCities={loadingCities}
+        defaultCity={filters.city}
+        defaultDistrict={filters.district}
+        onSuccess={handlePointCreated}
+      />
+
+      <FeedModal
+        isOpen={Boolean(feedTargetPoint)}
+        onClose={() => setFeedTargetPoint(null)}
+        point={feedTargetPoint}
+        onSuccess={handlePointFed}
+      />
+
+      <PointDetailModal
+        isOpen={Boolean(detailTargetPoint) && !feedTargetPoint}
+        onClose={() => setDetailTargetPoint(null)}
+        point={detailTargetPoint}
+        reloadVersion={detailReloadVersion}
+        onOpenFeed={(point) => setFeedTargetPoint(point)}
+        onNoteCreated={handleNoteCreated}
+        onNavigateToPolls={handleNavigateToPollsFromPoint}
+        onNavigateToVets={handleNavigateToVetsFromPoint}
+      />
 
       <Toast toast={toast} onClose={clearToast} />
     </div>

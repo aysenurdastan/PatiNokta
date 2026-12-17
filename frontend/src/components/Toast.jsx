@@ -59,7 +59,7 @@ export default function Toast({ toast, onClose }) {
 
   return (
     <div
-      className="pointer-events-none fixed bottom-4 right-4 z-50 flex max-w-md justify-end px-4 sm:bottom-6 sm:right-6 sm:px-0"
+      className="pointer-events-none fixed bottom-4 right-4 z-[60] flex max-w-md justify-end px-4 sm:bottom-6 sm:right-6 sm:px-0"
       role="status"
       aria-live="polite"
     >

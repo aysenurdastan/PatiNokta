@@ -2,9 +2,9 @@
  * Türkçe zaman, etiket ve durum yardımcıları.
  */
 
-export function formatRelativeTime(isoString) {
+export function formatRelativeTime(isoString, emptyLabel = 'Henüz beslenmedi') {
   if (!isoString) {
-    return 'Henüz beslenmedi';
+    return emptyLabel;
   }
 
   const parsed = new Date(isoString);
@@ -38,6 +38,30 @@ export function formatRelativeTime(isoString) {
     month: 'short',
     year: 'numeric',
   });
+}
+
+export function formatDateTime(isoString) {
+  if (!isoString) {
+    return '—';
+  }
+  const parsed = new Date(isoString);
+  if (Number.isNaN(parsed.getTime())) {
+    return '—';
+  }
+  return parsed.toLocaleString('tr-TR', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export function stripHtmlTags(value) {
+  if (typeof value !== 'string') {
+    return '';
+  }
+  return value.replace(/<[^>]*>/g, '').trim();
 }
 
 export const ANIMAL_TYPE_META = {

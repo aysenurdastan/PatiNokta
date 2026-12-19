@@ -32,7 +32,43 @@
 
 ---
 
+## 🚀 Yerel Kurulum ve Çalıştırma
+
+### 1. Backend (Flask API)
+```bash
+cd backend
+python -m venv venv
+# Windows PowerShell:
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+copy .env.example .env
+# .env içindeki SECRET_KEY ve ADMIN_PASSWORD alanlarını güncelleyin
+flask db upgrade
+python seed.py
+python run.py
+```
+
+### 2. Frontend (React + Vite)
+```bash
+cd frontend
+npm install
+copy .env.example .env
+npm run dev
+```
+
+### 3. Otomatik Testler ve Production Build
+```bash
+# Backend uç durum & güvenlik testleri
+.\backend\venv\Scripts\python.exe -m unittest discover -s backend/tests -v
+
+# Frontend production build
+cd frontend && npm run build
+```
+
+---
+
 ## 📄 Proje Dokümantasyonu ve Yol Haritası
 
 * 👉 **[Proje Makalesini Görüntüle (patinokta_proje_makalesi.md)](patinokta_proje_makalesi.md)**
 * 🗺️ **[10 Fazlı Proje Yol Haritasını Görüntüle (ROADMAP.md)](ROADMAP.md)**
+* 🚀 **[Canlı Yayın (Render/Neon + Vercel/Netlify) ve SSL Rehberi (DEPLOY.md)](DEPLOY.md)**

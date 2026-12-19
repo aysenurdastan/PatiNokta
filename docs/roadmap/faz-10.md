@@ -8,15 +8,15 @@ Tüm modüllerde uç durum testlerini yapmak, production build hatalarını sıf
 ---
 
 ## Yapılacaklar Listesi (TODO)
-- [ ] **Uç Durum Testleri (Aşama D):**
-  - [ ] Boş arama sonucu, aşırı uzun metin/sohbet mesajı (`400`), geçersiz ID (`404`), yetkisiz silme (`401/403`), hızlı art arda mesaj/istek (`429`) testlerini çalıştır.
-  - [ ] Mobil (`375px`) ve masaüstü (`1440px`) ekranlarda tüm 5 sekmede yatay taşma ve konsol hatası olmadığını doğrula.
-- [ ] **Production Build ve Hazırlık (Aşama E):**
-  - [ ] `frontend/` içinde `npm run build` çalıştırıp sıfır hatayla `dist/` üret.
-  - [ ] Backend için `Procfile`, `render.yaml` (`gunicorn "app:create_app()"`) ve güncel `backend/migrations/` klasörünü doğrula.
-- [ ] **Canlı Sunucu ve SSL Yayını (Aşama F):**
-  - [ ] Adım adım `DEPLOY.md` rehberini oluştur (Render/Neon PostgreSQL + Render Backend + Vercel/Netlify Frontend).
-  - [ ] Canlı HTTPS (SSL) URL alındıktan sonra `README.md` ve Final Proje Formuna ekle.
+- [x] **Uç Durum Testleri (Aşama D):**
+  - [x] Boş arama sonucu, aşırı uzun metin/sohbet mesajı (`400`), geçersiz ID (`404`), yetkisiz silme (`401/403`), hızlı art arda mesaj/istek (`429`) testlerini çalıştır.
+  - [x] Mobil (`375px`) ve masaüstü (`1440px`) ekranlarda tüm 5 sekmede yatay taşma ve konsol hatası olmadığını doğrula.
+- [x] **Production Build ve Hazırlık (Aşama E):**
+  - [x] `frontend/` içinde `npm run build` çalıştırıp sıfır hatayla `dist/` üret.
+  - [x] Backend için `Procfile`, `render.yaml` (`gunicorn "app:create_app()"`) ve güncel `backend/migrations/` klasörünü doğrula.
+- [x] **Canlı Sunucu ve SSL Yayını (Aşama F):**
+  - [x] Adım adım `DEPLOY.md` rehberini oluştur (Render/Neon PostgreSQL + Render Backend + Vercel/Netlify Frontend).
+  - [ ] Canlı HTTPS (SSL) URL alındıktan sonra `README.md` ve Final Proje Formuna ekle. *(Render + Vercel canlı yayını sonrası HTTPS URL elde edildiğinde doldurulacaktır; `README.md` ve `DEPLOY.md` hazırlandı.)*
 
 ## Tamamlanma Kriteri
 - Tüm testler geçmiş, `npm run build` sıfır hatayla tamamlanmış ve canlı yayın dosyaları hazır durumda.

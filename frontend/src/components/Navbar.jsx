@@ -50,9 +50,11 @@ export default function Navbar({
   onSelectTab,
   onNewPointClick,
   onAdminClick,
+  adminUser = null,
   openPollsCount = 0,
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const isAdmin = Boolean(adminUser);
 
   useEffect(() => {
     if (!mobileMenuOpen) return undefined;
@@ -143,11 +145,18 @@ export default function Navbar({
             <button
               type="button"
               onClick={onAdminClick}
-              className="hidden min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 sm:inline-flex"
-              aria-label="Yönetici paneli"
+              className={`hidden min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm font-semibold transition-colors sm:inline-flex ${
+                isAdmin
+                  ? 'border-amber-300 bg-[#FFFBEB] text-[#B45309] hover:bg-amber-100/80'
+                  : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900'
+              }`}
+              aria-label={isAdmin ? 'Aktif yönetici oturumu ve çıkış' : 'Yönetici girişi'}
             >
-              <ShieldCheck className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
-              <span>Yönetici</span>
+              <ShieldCheck
+                className={`h-4 w-4 shrink-0 ${isAdmin ? 'text-[#D97706]' : 'text-slate-500'}`}
+                aria-hidden="true"
+              />
+              <span>{isAdmin ? 'Yönetici Aktif' : 'Yönetici'}</span>
             </button>
 
             {/* Mobil / Tablet Menü Butonu */}
@@ -243,10 +252,17 @@ export default function Navbar({
                   setMobileMenuOpen(false);
                   onAdminClick();
                 }}
-                className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100"
+                className={`flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition-colors ${
+                  isAdmin
+                    ? 'border-amber-300 bg-[#FFFBEB] text-[#B45309] hover:bg-amber-100/80'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                }`}
               >
-                <ShieldCheck className="h-4 w-4 text-slate-500" aria-hidden="true" />
-                <span>Yönetici Girişi</span>
+                <ShieldCheck
+                  className={`h-4 w-4 ${isAdmin ? 'text-[#D97706]' : 'text-slate-500'}`}
+                  aria-hidden="true"
+                />
+                <span>{isAdmin ? 'Yönetici Oturumu Aktif' : 'Yönetici Girişi'}</span>
               </button>
             </div>
           </nav>

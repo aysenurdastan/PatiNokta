@@ -204,6 +204,11 @@ export async function createPointNote(pointId, payload) {
   return data;
 }
 
+export async function deletePointNote(noteId) {
+  const { data } = await api.delete(`/notes/${noteId}`);
+  return data;
+}
+
 // --- Gönüllü Sohbet ---
 export async function fetchChatMessages(params = {}, signal) {
   const { data } = await api.get('/chat/messages', {
@@ -252,6 +257,11 @@ export async function updatePollStatus(pollId, status = 'tamamlandi') {
   return data;
 }
 
+export async function deletePoll(pollId) {
+  const { data } = await api.delete(`/polls/${pollId}`);
+  return data;
+}
+
 // --- Belediye Veteriner Rehberi ---
 export async function fetchVets(params = {}, signal) {
   const { data } = await api.get('/vets', {
@@ -263,6 +273,11 @@ export async function fetchVets(params = {}, signal) {
 
 export async function createVet(payload) {
   const { data } = await api.post('/vets', payload);
+  return data;
+}
+
+export async function deleteVet(vetId) {
+  const { data } = await api.delete(`/vets/${vetId}`);
   return data;
 }
 

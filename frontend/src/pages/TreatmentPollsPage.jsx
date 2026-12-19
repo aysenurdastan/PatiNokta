@@ -18,6 +18,7 @@ import {
   Search,
   Share2,
   ShieldCheck,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -29,6 +30,7 @@ import SkeletonCard from '../components/SkeletonCard';
 import VotePollModal from '../components/VotePollModal';
 import { useDebounce } from '../hooks/useDebounce';
 import {
+  deletePoll,
   extractErrorMessage,
   fetchDistricts,
   fetchPollDetail,
@@ -75,6 +77,7 @@ export default function TreatmentPollsPage({
   isAdmin = false,
   onShowToast,
   onStatsChanged,
+  onPollSupported,
 }) {
   const [filters, setFilters] = useState(() =>
     getInitialFilters(defaultCity, defaultDistrict),
@@ -100,6 +103,8 @@ export default function TreatmentPollsPage({
   const [voteTargetPoll, setVoteTargetPoll] = useState(null);
   const [statusConfirmTarget, setStatusConfirmTarget] = useState(null);
   const [updatingPollId, setUpdatingPollId] = useState(null);
+  const [deleteConfirmTarget, setDeleteConfirmTarget] = useState(null);
+  const [deletingPollId, setDeletingPollId] = useState(null);
 
   // Anket bazlı destekçi listesi (N+1 önlemek için yalnızca açıldığında yüklenir)
   const [expandedPollIds, setExpandedPollIds] = useState(() => new Set());
@@ -316,6 +321,7 @@ export default function TreatmentPollsPage({
       }
       setPage(1);
       setRefreshKey((prev) => prev + 1);
+      onPollSupported?.(response);
       onStatsChanged?.();
       onShowToast?.(
         response?.message || 'Tedavi destek anketi başarıyla oluşturuldu.',
@@ -323,7 +329,7 @@ export default function TreatmentPollsPage({
         'Anket Yayınlandı',
       );
     },
-    [onShowToast, onStatsChanged],
+    [onPollSupported, onShowToast, onStatsChanged],
   );
 
   const handlePollVoted = useCallback(
@@ -346,13 +352,14 @@ export default function TreatmentPollsPage({
         }
       }
 
+      onPollSupported?.(response);
       onShowToast?.(
         response?.message || 'Desteğiniz kaydedildi. Dayanışmanız için teşekkürler!',
         'success',
         'Destek Kaydedildi',
       );
     },
-    [onShowToast],
+    [onPollSupported, onShowToast],
   );
 
   const handleConfirmStatusUpdate = useCallback(async () => {
@@ -385,6 +392,34 @@ export default function TreatmentPollsPage({
       setUpdatingPollId(null);
     }
   }, [statusConfirmTarget, updatingPollId, onShowToast, onStatsChanged]);
+
+  const handleConfirmDeletePoll = useCallback(async () => {
+    if (!deleteConfirmTarget || deletingPollId !== null) return;
+    const target = deleteConfirmTarget;
+    setDeletingPollId(target.id);
+
+    try {
+      const response = await deletePoll(target.id);
+      const shouldStepBack = polls.length === 1 && page > 1;
+      setPolls((prev) => prev.filter((item) => item.id !== target.id));
+      setDeleteConfirmTarget(null);
+      if (shouldStepBack) {
+        setPage((prev) => Math.max(1, prev - 1));
+      } else {
+        setRefreshKey((prev) => prev + 1);
+      }
+      onStatsChanged?.();
+      onShowToast?.(
+        response?.message || 'Tedavi destek anketi başarıyla silindi.',
+        'success',
+        'Anket Silindi',
+      );
+    } catch (error) {
+      onShowToast?.(extractErrorMessage(error), 'error', 'Anket silinemedi');
+    } finally {
+      setDeletingPollId(null);
+    }
+  }, [deleteConfirmTarget, deletingPollId, polls.length, page, onShowToast, onStatsChanged]);
 
   const handlePageChange = useCallback((nextPage) => {
     setPage(nextPage);
@@ -844,32 +879,49 @@ export default function TreatmentPollsPage({
                         )}
 
                         {isAdmin && (
-                          <button
-                            type="button"
-                            disabled={isUpdating}
-                            onClick={() =>
-                              setStatusConfirmTarget({
-                                poll,
-                                nextStatus: isCompleted ? 'aktif' : 'tamamlandi',
-                              })
-                            }
-                            className={`inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
-                              isCompleted
-                                ? 'border-amber-200 bg-[#FFFBEB] text-[#B45309] hover:bg-amber-100/80'
-                                : 'border-emerald-300 bg-white text-[#15803D] hover:bg-[#F0FDF4]'
-                            }`}
-                          >
-                            {isUpdating ? (
-                              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                            ) : (
-                              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                            )}
-                            <span>
-                              {isCompleted
-                                ? 'Yönetici: Anketi Yeniden Aç'
-                                : 'Yönetici: Tedavi Tamamlandı'}
-                            </span>
-                          </button>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={isUpdating || deletingPollId === poll.id}
+                              onClick={() =>
+                                setStatusConfirmTarget({
+                                  poll,
+                                  nextStatus: isCompleted ? 'aktif' : 'tamamlandi',
+                                })
+                              }
+                              className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                                isCompleted
+                                  ? 'border-amber-200 bg-[#FFFBEB] text-[#B45309] hover:bg-amber-100/80'
+                                  : 'border-emerald-300 bg-white text-[#15803D] hover:bg-[#F0FDF4]'
+                              }`}
+                            >
+                              {isUpdating ? (
+                                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                              ) : (
+                                <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                              )}
+                              <span>
+                                {isCompleted
+                                  ? 'Anketi Yeniden Aç'
+                                  : 'Tedavi Tamamlandı'}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={isUpdating || deletingPollId === poll.id}
+                              onClick={() => setDeleteConfirmTarget(poll)}
+                              aria-label={`${poll.title} anketini sil`}
+                              title="Yönetici: Anketi sil"
+                              className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-red-200 bg-[#FEF2F2] text-[#DC2626] transition-colors hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              {deletingPollId === poll.id ? (
+                                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                              ) : (
+                                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                              )}
+                            </button>
+                          </div>
                         )}
                       </div>
                     </div>
@@ -1073,6 +1125,60 @@ export default function TreatmentPollsPage({
               ? '“Tedavi Tamamlandı” olarak kapatmak istediğinize emin misiniz? Kapatılan ankete yeni destek oyu eklenemez.'
               : 'yeniden aktif duruma getirmek istediğinize emin misiniz?'}
           </p>
+        )}
+      </Modal>
+
+      {/* Yönetici Anket Silme Onay Modalı */}
+      <Modal
+        isOpen={Boolean(deleteConfirmTarget)}
+        onClose={() => deletingPollId === null && setDeleteConfirmTarget(null)}
+        title="Tedavi Anketini Sil"
+        subtitle="Bu işlem geri alınamaz. Anket ve tüm katılım/destek kayıtları kalıcı olarak silinecektir."
+        icon={Trash2}
+        iconClassName="bg-[#FEF2F2] text-[#DC2626] border-red-200"
+        size="md"
+        disableClose={deletingPollId !== null}
+        footer={
+          <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setDeleteConfirmTarget(null)}
+              disabled={deletingPollId !== null}
+              className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+            >
+              Vazgeç
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmDeletePoll}
+              disabled={deletingPollId !== null}
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#DC2626] px-5 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-red-700 disabled:opacity-60"
+            >
+              {deletingPollId !== null ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span>Siliniyor...</span>
+                </>
+              ) : (
+                <>
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  <span>Evet, Anketi Sil</span>
+                </>
+              )}
+            </button>
+          </div>
+        }
+      >
+        {deleteConfirmTarget && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-sm">
+            <p className="font-bold text-slate-900">
+              {deleteConfirmTarget.title}
+            </p>
+            <p className="mt-1 text-xs font-medium text-slate-600">
+              {deleteConfirmTarget.city} / {deleteConfirmTarget.district} ·{' '}
+              {deleteConfirmTarget.participant_count ?? 0} katılımcı
+            </p>
+          </div>
         )}
       </Modal>
     </div>

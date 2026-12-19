@@ -1,25 +1,31 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  BookOpen,
+  Loader2,
   PawPrint,
   RefreshCw,
+  ShieldCheck,
+  Trash2,
 } from 'lucide-react';
 import AddPointModal from './components/AddPointModal';
+import AdminLoginModal from './components/AdminLoginModal';
 import EmptyState from './components/EmptyState';
 import FeedModal from './components/FeedModal';
 import FilterBar from './components/FilterBar';
+import Modal from './components/Modal';
 import Navbar from './components/Navbar';
 import Pagination from './components/Pagination';
 import PointCard from './components/PointCard';
 import PointDetailModal from './components/PointDetailModal';
+import SeasonalAlertBanner from './components/SeasonalAlertBanner';
 import SkeletonCard from './components/SkeletonCard';
 import StatsBar from './components/StatsBar';
-import TabPlaceholder from './components/TabPlaceholder';
 import Toast from './components/Toast';
+import VolunteerContributionBadge from './components/VolunteerContributionBadge';
 import { useDebounce } from './hooks/useDebounce';
 import {
   ADMIN_TOKEN_EVENT,
+  deletePoint,
   extractErrorMessage,
   fetchAdminMe,
   fetchCities,
@@ -28,10 +34,16 @@ import {
   fetchStats,
   getAdminToken,
 } from './services/api';
+import {
+  readVolunteerContributions,
+  recordVolunteerContribution,
+  resetVolunteerContributions,
+} from './utils/volunteerStats';
 
 const ChatPage = lazy(() => import('./pages/ChatPage'));
 const TreatmentPollsPage = lazy(() => import('./pages/TreatmentPollsPage'));
 const VetContactsPage = lazy(() => import('./pages/VetContactsPage'));
+const GuidesPage = lazy(() => import('./pages/GuidesPage'));
 
 const INITIAL_FILTERS = {
   city: '',
@@ -72,13 +84,19 @@ export default function App() {
   const [detailReloadVersion, setDetailReloadVersion] = useState(0);
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
   const [feedTargetPoint, setFeedTargetPoint] = useState(null);
   const [detailTargetPoint, setDetailTargetPoint] = useState(null);
+  const [deleteTargetPoint, setDeleteTargetPoint] = useState(null);
+  const [isDeletingPoint, setIsDeletingPoint] = useState(false);
   const [pollsPrefill, setPollsPrefill] = useState({ city: '', district: '', title: '' });
   const [vetsPrefill, setVetsPrefill] = useState({ city: '', district: '' });
 
   const [toast, setToast] = useState(null);
   const [adminUser, setAdminUser] = useState(null);
+  const [contributions, setContributions] = useState(() =>
+    readVolunteerContributions(),
+  );
 
   const debouncedSearch = useDebounce(filters.q, 300);
 
@@ -290,12 +308,64 @@ export default function App() {
   }, []);
 
   const handleAdminClick = useCallback(() => {
-    showToast(
-      'Yönetici girişi ve moderasyon paneli Faz 9 kapsamında aktif edilecektir.',
-      'info',
-      'Yönetici Paneli',
-    );
+    setIsAdminModalOpen(true);
+  }, []);
+
+  const handleAdminLoginSuccess = useCallback(
+    (response) => {
+      if (response?.user) {
+        setAdminUser(response.user);
+      }
+      showToast(
+        response?.message ||
+          'Yönetici girişi başarılı. Tüm sekmelerde moderasyon yetkisi aktif.',
+        'success',
+        'Yönetici Girişi',
+      );
+    },
+    [showToast],
+  );
+
+  const handleAdminLogoutSuccess = useCallback(() => {
+    setAdminUser(null);
+    setDeleteTargetPoint(null);
+    showToast('Yönetici oturumu güvenli şekilde kapatıldı.', 'info', 'Çıkış Yapıldı');
   }, [showToast]);
+
+  const handleRequestDeletePoint = useCallback((point) => {
+    setDeleteTargetPoint(point);
+  }, []);
+
+  const handleConfirmDeletePoint = useCallback(async () => {
+    if (!deleteTargetPoint || isDeletingPoint) return;
+    setIsDeletingPoint(true);
+
+    try {
+      const response = await deletePoint(deleteTargetPoint.id);
+      const shouldStepBack = points.length === 1 && page > 1;
+      setPoints((prev) =>
+        prev.filter((item) => item.id !== deleteTargetPoint.id),
+      );
+      setDetailTargetPoint((prev) =>
+        prev && prev.id === deleteTargetPoint.id ? null : prev,
+      );
+      setDeleteTargetPoint(null);
+      if (shouldStepBack) {
+        setPage((prev) => Math.max(1, prev - 1));
+      } else {
+        setRefreshKey((prev) => prev + 1);
+      }
+      showToast(
+        response?.message || 'Besleme noktası başarıyla silindi.',
+        'success',
+        'Nokta Silindi',
+      );
+    } catch (error) {
+      showToast(extractErrorMessage(error), 'error', 'Nokta silinemedi');
+    } finally {
+      setIsDeletingPoint(false);
+    }
+  }, [deleteTargetPoint, isDeletingPoint, points.length, page, showToast]);
 
   const handleQuickFeedClick = useCallback((point) => {
     setFeedTargetPoint(point);
@@ -372,6 +442,7 @@ export default function App() {
       if (locationCreated) {
         setLocationsVersion((prev) => prev + 1);
       }
+      setContributions(recordVolunteerContribution('point'));
 
       showToast(
         locationCreated
@@ -412,6 +483,7 @@ export default function App() {
       }
 
       setRefreshKey((prev) => prev + 1);
+      setContributions(recordVolunteerContribution('feeding'));
       showToast(
         response?.message || 'Besleme kaydı oluşturuldu. Emeğiniz için teşekkürler!',
         'success',
@@ -446,6 +518,7 @@ export default function App() {
             }
           : prev,
       );
+      setContributions(recordVolunteerContribution('note'));
       showToast(
         serverMessage ||
           (isUrgentNote
@@ -457,6 +530,53 @@ export default function App() {
     },
     [showToast],
   );
+
+  const handleNoteDeleted = useCallback(
+    (pointId, deletedNote, serverMessage) => {
+      const removedWasUrgent = Boolean(deletedNote?.is_urgent);
+      setPoints((prev) =>
+        prev.map((item) =>
+          item.id === pointId
+            ? {
+                ...item,
+                note_count: Math.max(0, (item.note_count ?? 1) - 1),
+                urgent_note_count: Math.max(
+                  0,
+                  (item.urgent_note_count ?? 0) - (removedWasUrgent ? 1 : 0),
+                ),
+              }
+            : item,
+        ),
+      );
+      setDetailTargetPoint((prev) =>
+        prev && prev.id === pointId
+          ? {
+              ...prev,
+              note_count: Math.max(0, (prev.note_count ?? 1) - 1),
+              urgent_note_count: Math.max(
+                0,
+                (prev.urgent_note_count ?? 0) - (removedWasUrgent ? 1 : 0),
+              ),
+            }
+          : prev,
+      );
+      showToast(
+        serverMessage || 'Gönüllü notu başarıyla silindi.',
+        'success',
+        'Not Silindi',
+      );
+    },
+    [showToast],
+  );
+
+  const handlePollSupported = useCallback(() => {
+    setContributions(recordVolunteerContribution('support'));
+  }, []);
+
+  const handleResetContributions = useCallback(() => {
+    setContributions(resetVolunteerContributions());
+    showToast('Bu cihazdaki gönüllü katkı sayacı sıfırlandı.', 'info');
+  }, [showToast]);
 
   const handleRefreshStats = useCallback(() => {
     fetchStats()
@@ -526,18 +646,32 @@ export default function App() {
         onSelectTab={handleSelectTab}
         onNewPointClick={handleNewPointClick}
         onAdminClick={handleAdminClick}
+        adminUser={adminUser}
         openPollsCount={stats?.open_polls ?? 0}
       />
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
         {activeTab === 'points' && (
           <div className="space-y-6">
+            {/* Mevsimsel Acil Hatırlatma Şeridi (Kapatılabilir) */}
+            <SeasonalAlertBanner
+              onOpenGuides={() => handleSelectTab('guides')}
+            />
+
             {/* Üst Tanıtım Başlığı */}
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div>
-                <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-                  Besleme Noktaları
-                </h1>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+                    Besleme Noktaları
+                  </h1>
+                  {adminUser && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-[#FFFBEB] px-3 py-1 text-xs font-bold text-[#B45309]">
+                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Yönetici Modu Aktif</span>
+                    </span>
+                  )}
+                </div>
                 <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-slate-600">
                   Türkiye genelindeki sokak hayvanı besleme noktalarının anlık
                   durumunu takip edin, bölgenizdeki ihtiyaçlara hızla ulaşın.
@@ -568,6 +702,12 @@ export default function App() {
                 handleFilterChange('status', statusValue)
               }
               onOpenPollsTab={() => setActiveTab('polls')}
+            />
+
+            {/* Gönüllü Katkı Özeti Rozet Kartı */}
+            <VolunteerContributionBadge
+              contributions={contributions}
+              onReset={handleResetContributions}
             />
 
             {/* Filtre ve Arama Çubuğu */}
@@ -624,6 +764,8 @@ export default function App() {
                         point={point}
                         onSelectPoint={handleSelectPoint}
                         onQuickFeedClick={handleQuickFeedClick}
+                        isAdmin={Boolean(adminUser)}
+                        onDeletePoint={handleRequestDeletePoint}
                       />
                     ))}
                   </div>
@@ -661,6 +803,7 @@ export default function App() {
               isAdmin={Boolean(adminUser)}
               onShowToast={showToast}
               onStatsChanged={handleRefreshStats}
+              onPollSupported={handlePollSupported}
             />
           </Suspense>
         )}
@@ -672,25 +815,17 @@ export default function App() {
               loadingCities={loadingCities}
               defaultCity={vetsPrefill.city}
               defaultDistrict={vetsPrefill.district}
+              isAdmin={Boolean(adminUser)}
               onShowToast={showToast}
+              onStatsChanged={handleRefreshStats}
             />
           </Suspense>
         )}
 
         {activeTab === 'guides' && (
-          <TabPlaceholder
-            icon={BookOpen}
-            badge="Faz 9 · Bilinçli Bakım & Beslenme"
-            title="Bakım & Beslenme Rehberi"
-            description="Yavru kedi/köpek ilk yardım ve bakım adımları, sokak hayvanları için güvenli ve yasaklı yiyecekler listesi ile mevsimsel uyarılar bu sekmede sunulacaktır."
-            accentClass="bg-[#F0FDF4] text-[#15803D] border-green-200"
-            highlights={[
-              'Güvenli ✅ ve Yasaklı ⛔ yiyecekler hızlı rehberi',
-              'Yavru kedi ve köpek acil bakım yönergeleri',
-              'Yaz sıcakları ve kış soğukları için mevsimsel uyarılar',
-            ]}
-            onBackToPoints={() => setActiveTab('points')}
-          />
+          <Suspense fallback={<SkeletonCard count={4} ariaLabel="Bakım ve beslenme rehberi yükleniyor" />}>
+            <GuidesPage onNavigateToVets={() => handleSelectTab('vets')} />
+          </Suspense>
         )}
       </main>
 
@@ -724,15 +859,79 @@ export default function App() {
       />
 
       <PointDetailModal
-        isOpen={Boolean(detailTargetPoint) && !feedTargetPoint}
+        isOpen={Boolean(detailTargetPoint) && !feedTargetPoint && !deleteTargetPoint}
         onClose={() => setDetailTargetPoint(null)}
         point={detailTargetPoint}
         reloadVersion={detailReloadVersion}
+        isAdmin={Boolean(adminUser)}
         onOpenFeed={(point) => setFeedTargetPoint(point)}
+        onDeletePoint={handleRequestDeletePoint}
         onNoteCreated={handleNoteCreated}
+        onNoteDeleted={handleNoteDeleted}
+        onShowToast={showToast}
         onNavigateToPolls={handleNavigateToPollsFromPoint}
         onNavigateToVets={handleNavigateToVetsFromPoint}
       />
+
+      <AdminLoginModal
+        isOpen={isAdminModalOpen}
+        onClose={() => setIsAdminModalOpen(false)}
+        adminUser={adminUser}
+        onLoginSuccess={handleAdminLoginSuccess}
+        onLogoutSuccess={handleAdminLogoutSuccess}
+      />
+
+      {/* Yönetici Besleme Noktası Silme Onay Modalı */}
+      <Modal
+        isOpen={Boolean(deleteTargetPoint)}
+        onClose={() => !isDeletingPoint && setDeleteTargetPoint(null)}
+        title="Besleme Noktasını Sil"
+        subtitle="Bu işlem geri alınamaz. Nokta ile birlikte tüm besleme geçmişi ve gönüllü notları kalıcı olarak silinecektir."
+        icon={Trash2}
+        iconClassName="bg-[#FEF2F2] text-[#DC2626] border-red-200"
+        size="md"
+        disableClose={isDeletingPoint}
+        footer={
+          <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setDeleteTargetPoint(null)}
+              disabled={isDeletingPoint}
+              className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+            >
+              Vazgeç
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmDeletePoint}
+              disabled={isDeletingPoint}
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#DC2626] px-5 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-red-700 disabled:opacity-60"
+            >
+              {isDeletingPoint ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span>Siliniyor...</span>
+                </>
+              ) : (
+                <>
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  <span>Evet, Noktayı Sil</span>
+                </>
+              )}
+            </button>
+          </div>
+        }
+      >
+        {deleteTargetPoint && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-sm">
+            <p className="font-bold text-slate-900">{deleteTargetPoint.title}</p>
+            <p className="mt-1 text-xs font-medium text-slate-600">
+              {deleteTargetPoint.city} / {deleteTargetPoint.district} ·{' '}
+              {deleteTargetPoint.neighborhood}
+            </p>
+          </div>
+        )}
+      </Modal>
 
       <Toast toast={toast} onClose={clearToast} />
     </div>

@@ -12,12 +12,14 @@ import {
   RefreshCw,
   Send,
   Stethoscope,
+  Trash2,
   User,
   Utensils,
 } from 'lucide-react';
 import Modal from './Modal';
 import {
   createPointNote,
+  deletePointNote,
   extractErrorMessage,
   fetchPointDetail,
 } from '../services/api';
@@ -62,14 +64,22 @@ export default function PointDetailModal({
   onClose,
   point,
   reloadVersion = 0,
+  isAdmin = false,
   onOpenFeed,
+  onDeletePoint,
   onNoteCreated,
+  onNoteDeleted,
+  onShowToast,
   onNavigateToPolls,
   onNavigateToVets,
 }) {
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
+
+  // Yönetici not silme onay durumu
+  const [deleteNoteTarget, setDeleteNoteTarget] = useState(null);
+  const [isDeletingNote, setIsDeletingNote] = useState(false);
 
   // Yeni not formu
   const [authorName, setAuthorName] = useState('');
@@ -124,7 +134,39 @@ export default function PointDetailModal({
     setNoteErrors({});
     setNoteSubmitError('');
     setIsSubmittingNote(false);
+    setDeleteNoteTarget(null);
+    setIsDeletingNote(false);
   }, [isOpen, point?.id]);
+
+  const handleConfirmDeleteNote = async () => {
+    if (!deleteNoteTarget || isDeletingNote || !point?.id) return;
+    setIsDeletingNote(true);
+    try {
+      const response = await deletePointNote(deleteNoteTarget.id);
+      const removedWasUrgent = Boolean(deleteNoteTarget.is_urgent);
+      setDetail((prev) => {
+        if (!prev) return prev;
+        const remaining = (prev.volunteer_notes || []).filter(
+          (item) => item.id !== deleteNoteTarget.id,
+        );
+        return {
+          ...prev,
+          note_count: Math.max(0, (prev.note_count ?? remaining.length + 1) - 1),
+          urgent_note_count: Math.max(
+            0,
+            (prev.urgent_note_count ?? 0) - (removedWasUrgent ? 1 : 0),
+          ),
+          volunteer_notes: remaining,
+        };
+      });
+      onNoteDeleted?.(point.id, deleteNoteTarget, response?.message);
+      setDeleteNoteTarget(null);
+    } catch (error) {
+      onShowToast?.(extractErrorMessage(error), 'error', 'Not silinemedi');
+    } finally {
+      setIsDeletingNote(false);
+    }
+  };
 
   const handleNoteSubmit = async (event) => {
     event.preventDefault();
@@ -216,13 +258,25 @@ export default function PointDetailModal({
 
   const footer = (
     <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-      <button
-        type="button"
-        onClick={onClose}
-        className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 sm:w-auto"
-      >
-        Kapat
-      </button>
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
+        <button
+          type="button"
+          onClick={onClose}
+          className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 sm:w-auto"
+        >
+          Kapat
+        </button>
+        {isAdmin && activePoint && onDeletePoint && (
+          <button
+            type="button"
+            onClick={() => onDeletePoint(activePoint)}
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-[#FEF2F2] px-4 py-2 text-sm font-semibold text-[#DC2626] transition-colors hover:bg-red-100 sm:w-auto"
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+            <span>Noktayı Sil</span>
+          </button>
+        )}
+      </div>
       {activePoint && onOpenFeed && (
         <button
           type="button"
@@ -237,6 +291,7 @@ export default function PointDetailModal({
   );
 
   return (
+    <>
     <Modal
       isOpen={isOpen && Boolean(point)}
       onClose={onClose}
@@ -251,7 +306,7 @@ export default function PointDetailModal({
             : 'bg-[#FFFBEB] text-[#D97706] border-amber-200'
       }
       size="2xl"
-      disableClose={isSubmittingNote}
+      disableClose={isSubmittingNote || isDeletingNote || Boolean(deleteNoteTarget)}
       footer={footer}
     >
       {loading && !detail ? (
@@ -505,13 +560,26 @@ export default function PointDetailModal({
                             </span>
                           )}
                         </div>
-                        <time
-                          dateTime={note.created_at || undefined}
-                          title={formatDateTime(note.created_at)}
-                          className="text-xs font-medium text-slate-500"
-                        >
-                          {formatRelativeTime(note.created_at, 'Tarih bilinmiyor')}
-                        </time>
+                        <div className="flex items-center gap-1.5">
+                          <time
+                            dateTime={note.created_at || undefined}
+                            title={formatDateTime(note.created_at)}
+                            className="text-xs font-medium text-slate-500"
+                          >
+                            {formatRelativeTime(note.created_at, 'Tarih bilinmiyor')}
+                          </time>
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => setDeleteNoteTarget(note)}
+                              aria-label={`${note.author_name} gönüllüsünün notunu sil`}
+                              title="Yönetici: Notu sil"
+                              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-[#FEF2F2] hover:text-[#DC2626]"
+                            >
+                              <Trash2 className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                       <p className="mt-1.5 whitespace-pre-line break-words text-sm leading-relaxed text-slate-700">
                         {note.message}
@@ -725,5 +793,62 @@ export default function PointDetailModal({
         )
       )}
     </Modal>
+
+    {/* Yönetici Not Silme Onay Modalı */}
+    <Modal
+      isOpen={Boolean(deleteNoteTarget)}
+      onClose={() => !isDeletingNote && setDeleteNoteTarget(null)}
+      title="Gönüllü Notunu Sil"
+      subtitle="Bu işlem geri alınamaz. Seçili not besleme noktasından kalıcı olarak silinecektir."
+      icon={Trash2}
+      iconClassName="bg-[#FEF2F2] text-[#DC2626] border-red-200"
+      size="md"
+      disableClose={isDeletingNote}
+      footer={
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            onClick={() => setDeleteNoteTarget(null)}
+            disabled={isDeletingNote}
+            className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+          >
+            Vazgeç
+          </button>
+          <button
+            type="button"
+            onClick={handleConfirmDeleteNote}
+            disabled={isDeletingNote}
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#DC2626] px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-red-700 disabled:opacity-60"
+          >
+            {isDeletingNote ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <span>Siliniyor...</span>
+              </>
+            ) : (
+              <>
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                <span>Evet, Notu Sil</span>
+              </>
+            )}
+          </button>
+        </div>
+      }
+    >
+      {deleteNoteTarget && (
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-sm">
+          <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+            <span className="font-bold text-slate-900">
+              {deleteNoteTarget.author_name}
+            </span>
+            <span>{formatDateTime(deleteNoteTarget.created_at)}</span>
+          </div>
+          <p className="mt-2 whitespace-pre-line break-words text-slate-700">
+            {deleteNoteTarget.message}
+          </p>
+        </div>
+      )}
+    </Modal>
+    </>
   );
 }

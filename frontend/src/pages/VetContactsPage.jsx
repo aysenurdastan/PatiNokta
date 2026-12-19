@@ -6,6 +6,7 @@ import {
   Clock,
   Copy,
   Filter,
+  Loader2,
   MapPin,
   Phone,
   PhoneCall,
@@ -14,13 +15,16 @@ import {
   Search,
   Siren,
   Stethoscope,
+  Trash2,
   X,
 } from 'lucide-react';
 import EmptyState from '../components/EmptyState';
+import Modal from '../components/Modal';
 import Pagination from '../components/Pagination';
 import SkeletonCard from '../components/SkeletonCard';
 import { useDebounce } from '../hooks/useDebounce';
 import {
+  deleteVet,
   extractErrorMessage,
   fetchDistricts,
   fetchVets,
@@ -42,7 +46,9 @@ export default function VetContactsPage({
   loadingCities = false,
   defaultCity = '',
   defaultDistrict = '',
+  isAdmin = false,
   onShowToast,
+  onStatsChanged,
 }) {
   const [filters, setFilters] = useState(() =>
     getInitialFilters(defaultCity, defaultDistrict),
@@ -64,6 +70,8 @@ export default function VetContactsPage({
   const [vetsError, setVetsError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const [copiedKey, setCopiedKey] = useState('');
+  const [deleteTargetVet, setDeleteTargetVet] = useState(null);
+  const [deletingVetId, setDeletingVetId] = useState(null);
   const copyTimerRef = useRef(null);
 
   const debouncedSearch = useDebounce(filters.q, 300);
@@ -184,6 +192,34 @@ export default function VetContactsPage({
     setRefreshKey((prev) => prev + 1);
     onShowToast?.('Belediye veteriner rehberi yenileniyor...', 'info');
   }, [onShowToast]);
+
+  const handleConfirmDeleteVet = useCallback(async () => {
+    if (!deleteTargetVet || deletingVetId !== null) return;
+    const target = deleteTargetVet;
+    setDeletingVetId(target.id);
+
+    try {
+      const response = await deleteVet(target.id);
+      const shouldStepBack = vets.length === 1 && page > 1;
+      setVets((prev) => prev.filter((item) => item.id !== target.id));
+      setDeleteTargetVet(null);
+      if (shouldStepBack) {
+        setPage((prev) => Math.max(1, prev - 1));
+      } else {
+        setRefreshKey((prev) => prev + 1);
+      }
+      onStatsChanged?.();
+      onShowToast?.(
+        response?.message || 'Belediye veteriner kaydı başarıyla silindi.',
+        'success',
+        'Kayıt Silindi',
+      );
+    } catch (error) {
+      onShowToast?.(extractErrorMessage(error), 'error', 'Kayıt silinemedi');
+    } finally {
+      setDeletingVetId(null);
+    }
+  }, [deleteTargetVet, deletingVetId, vets.length, page, onStatsChanged, onShowToast]);
 
   const handlePageChange = useCallback((nextPage) => {
     setPage(nextPage);
@@ -635,6 +671,23 @@ export default function VetContactsPage({
                           </button>
                         </div>
                       )}
+
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          disabled={deletingVetId === vet.id}
+                          onClick={() => setDeleteTargetVet(vet)}
+                          aria-label={`${vet.institution_name} kaydını sil`}
+                          className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-[#FEF2F2] px-3.5 py-2 text-xs font-bold text-[#DC2626] transition-colors hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          {deletingVetId === vet.id ? (
+                            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          )}
+                          <span>Yönetici: Kaydı Sil</span>
+                        </button>
+                      )}
                     </div>
                   </article>
                 );
@@ -650,6 +703,60 @@ export default function VetContactsPage({
           </>
         )}
       </section>
+
+      {/* Yönetici Veteriner Kaydı Silme Onay Modalı */}
+      <Modal
+        isOpen={Boolean(deleteTargetVet)}
+        onClose={() => deletingVetId === null && setDeleteTargetVet(null)}
+        title="Veteriner Kaydını Sil"
+        subtitle="Bu işlem geri alınamaz. Seçili belediye veteriner iletişim kaydı rehberden kalıcı olarak kaldırılacaktır."
+        icon={Trash2}
+        iconClassName="bg-[#FEF2F2] text-[#DC2626] border-red-200"
+        size="md"
+        disableClose={deletingVetId !== null}
+        footer={
+          <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setDeleteTargetVet(null)}
+              disabled={deletingVetId !== null}
+              className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+            >
+              Vazgeç
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmDeleteVet}
+              disabled={deletingVetId !== null}
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#DC2626] px-5 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-red-700 disabled:opacity-60"
+            >
+              {deletingVetId !== null ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span>Siliniyor...</span>
+                </>
+              ) : (
+                <>
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  <span>Evet, Kaydı Sil</span>
+                </>
+              )}
+            </button>
+          </div>
+        }
+      >
+        {deleteTargetVet && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-sm">
+            <p className="font-bold text-slate-900">
+              {deleteTargetVet.institution_name}
+            </p>
+            <p className="mt-1 text-xs font-medium text-slate-600">
+              {deleteTargetVet.city} / {deleteTargetVet.district} ·{' '}
+              {deleteTargetVet.phone}
+            </p>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

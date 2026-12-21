@@ -23,7 +23,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from app import create_app, db, limiter  # noqa: E402
-from app.config import Config, _normalize_database_url  # noqa: E402
+from app.config import Config, _normalize_database_url, _parse_cors_origins  # noqa: E402
 from app.models import (  # noqa: E402
     ChatMessage,
     FeedingPoint,
@@ -428,6 +428,13 @@ class EdgeCaseTestSuite(unittest.TestCase):
             _normalize_database_url("postgresql://user:pass@host:5432/db"),
             "postgresql://user:pass@host:5432/db",
         )
+        self.assertEqual(
+            _parse_cors_origins(" https://patinokta.vercel.app/ , https://admin.patinokta.org/ "),
+            ["https://patinokta.vercel.app", "https://admin.patinokta.org"],
+        )
+        self.assertFalse(Config.DEBUG)
+        self.assertTrue(Config.SESSION_COOKIE_HTTPONLY)
+        self.assertEqual(Config.SESSION_COOKIE_SAMESITE, "Lax")
 
         class MissingSecretProdConfig(TestConfig):
             FLASK_ENV = "production"
@@ -435,6 +442,21 @@ class EdgeCaseTestSuite(unittest.TestCase):
 
         with self.assertRaises(RuntimeError):
             create_app(MissingSecretProdConfig)
+
+        class WeakSecretProdConfig(TestConfig):
+            FLASK_ENV = "production"
+            SECRET_KEY = "degistiriniz-guclu-rastgele-bir-anahtar-giriniz"
+
+        with self.assertRaises(RuntimeError):
+            create_app(WeakSecretProdConfig)
+
+        class WildcardCorsProdConfig(TestConfig):
+            FLASK_ENV = "production"
+            SECRET_KEY = "a" * 64
+            CORS_ORIGINS = ["*"]
+
+        with self.assertRaises(RuntimeError):
+            create_app(WildcardCorsProdConfig)
 
 
 if __name__ == "__main__":

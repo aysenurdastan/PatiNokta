@@ -8,31 +8,51 @@ load_dotenv(BASE_DIR / ".env")
 
 
 def _normalize_database_url(url: str) -> str:
-    if url.startswith("postgres://"):
-        return url.replace("postgres://", "postgresql://", 1)
-    return url
+    cleaned = url.strip()
+    if cleaned.startswith("postgres://"):
+        return cleaned.replace("postgres://", "postgresql://", 1)
+    return cleaned
 
 
 def _parse_cors_origins(raw_origins: str) -> list[str]:
-    return [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
+    return [
+        origin.strip().rstrip("/")
+        for origin in raw_origins.split(",")
+        if origin.strip()
+    ]
+
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
 class Config:
     FLASK_ENV = os.getenv("FLASK_ENV", "development").strip().lower()
-    DEBUG = FLASK_ENV == "development"
+    IS_PRODUCTION = FLASK_ENV == "production"
+    # Güvenli varsayılan: DEBUG yalnızca geliştirme ortamında açıkça FLASK_DEBUG=true ile açılır
+    DEBUG = False if IS_PRODUCTION else _env_bool("FLASK_DEBUG", default=False)
 
-    SECRET_KEY = os.getenv("SECRET_KEY") or (
-        None if FLASK_ENV == "production" else secrets.token_hex(32)
-    )
+    _raw_secret = (os.getenv("SECRET_KEY") or "").strip()
+    SECRET_KEY = _raw_secret or (None if IS_PRODUCTION else secrets.token_hex(32))
 
     SQLALCHEMY_DATABASE_URI = _normalize_database_url(
         os.getenv("DATABASE_URL", "sqlite:///patinokta_dev.db")
     )
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+    SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
 
     CORS_ORIGINS = _parse_cors_origins(
-        os.getenv("CORS_ORIGINS", "http://localhost:5173")
+        os.getenv("CORS_ORIGINS", "" if IS_PRODUCTION else "http://localhost:5173")
     )
+
+    # Güvenli oturum çerezi ayarları
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = os.getenv("SESSION_COOKIE_SAMESITE", "Lax").strip() or "Lax"
+    SESSION_COOKIE_SECURE = True if IS_PRODUCTION else _env_bool("SESSION_COOKIE_SECURE", default=False)
+    PREFERRED_URL_SCHEME = "https" if IS_PRODUCTION else "http"
 
     FEEDING_RESET_HOURS = int(os.getenv("FEEDING_RESET_HOURS", "12"))
     ADMIN_TOKEN_MAX_AGE = int(os.getenv("ADMIN_TOKEN_MAX_AGE", "86400"))

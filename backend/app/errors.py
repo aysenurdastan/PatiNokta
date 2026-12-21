@@ -118,5 +118,10 @@ def register_security_headers(app: Flask) -> None:
             )
         if request.path.startswith("/api/auth/"):
             response.headers["Cache-Control"] = "no-store"
+        if app.config.get("FLASK_ENV") == "production":
+            response.headers.setdefault(
+                "Strict-Transport-Security",
+                "max-age=31536000; includeSubDomains",
+            )
 
         return response

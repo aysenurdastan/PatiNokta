@@ -1,7 +1,15 @@
 import axios from 'axios';
 
+const RAW_API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').trim();
+
+if (import.meta.env.PROD && !RAW_API_BASE_URL) {
+  console.error(
+    'PatiNokta yapılandırma hatası: Üretim ortamında VITE_API_BASE_URL ortam değişkeni tanımlanmalıdır.',
+  );
+}
+
 const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:5000/api'
+  RAW_API_BASE_URL || (import.meta.env.DEV ? 'http://127.0.0.1:5000/api' : '/api')
 ).replace(/\/+$/, '');
 
 const ADMIN_TOKEN_STORAGE_KEY = 'patinokta_admin_token';

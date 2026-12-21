@@ -6,6 +6,7 @@ from flask_limiter.util import get_remote_address
 from flask_migrate import Migrate
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import text
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app.config import Config
 
@@ -24,10 +25,18 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     app.config.from_object(config_class)
     app.json.ensure_ascii = False
 
-    if app.config.get("FLASK_ENV") == "production" and not app.config.get("SECRET_KEY"):
-        raise RuntimeError(
-            "Üretim ortamında SECRET_KEY ortam değişkeni tanımlanmalıdır."
-        )
+    if app.config.get("FLASK_ENV") == "production":
+        secret_key = (app.config.get("SECRET_KEY") or "").strip()
+        if not secret_key or len(secret_key) < 32 or "degistiriniz" in secret_key.lower():
+            raise RuntimeError(
+                "Üretim ortamında en az 32 karakterlik güçlü bir SECRET_KEY ortam değişkeni tanımlanmalıdır."
+            )
+        if "*" in (app.config.get("CORS_ORIGINS") or []):
+            raise RuntimeError(
+                "Üretim ortamında CORS_ORIGINS için '*' wildcard değeri kullanılamaz."
+            )
+        # Render gibi ters vekil arkasında gerçek istemci IP'si (rate limit) ve HTTPS şeması için
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
     db.init_app(app)
     migrate.init_app(app, db, render_as_batch=True)

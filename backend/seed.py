@@ -17,15 +17,16 @@ from app.models import (
 )
 
 
-def seed_admin() -> tuple[User, bool]:
+def seed_admin() -> tuple[User | None, bool]:
     admin_email = os.getenv("ADMIN_EMAIL", "").strip().lower()
     admin_password = os.getenv("ADMIN_PASSWORD", "").strip()
     admin_name = os.getenv("ADMIN_NAME", "PatiNokta Yönetici").strip()
 
     if not admin_email or not admin_password:
-        raise RuntimeError(
-            "Seed için backend/.env dosyasında ADMIN_EMAIL ve ADMIN_PASSWORD tanımlı olmalıdır."
+        print(
+            "UYARI: ADMIN_EMAIL veya ADMIN_PASSWORD tanımlı değil; yönetici hesabı oluşturma atlandı."
         )
+        return None, False
 
     existing = User.query.filter_by(email=admin_email).first()
     if existing is not None:
@@ -323,7 +324,12 @@ def run_seed() -> None:
         total_vets = VetContact.query.count()
 
         print("=== PatiNokta Seed Tamamlandı ===")
-        print(f"Yönetici: {admin.email} ({'yeni oluşturuldu' if admin_created else 'zaten mevcut'})")
+        if admin is not None:
+            print(
+                f"Yönetici: {admin.email} ({'yeni oluşturuldu' if admin_created else 'zaten mevcut'})"
+            )
+        else:
+            print("Yönetici: Atlandı (ADMIN_EMAIL / ADMIN_PASSWORD eksik)")
         print(f"Konumlar: +{loc_added} yeni kayıt | Toplam {total_cities} il, {total_locations} mahalle/bölge")
         print(f"Besleme Noktaları: +{points_added} yeni kayıt | Toplam {total_points} nokta")
         print(f"Belediye Veterinerleri: +{vets_added} yeni kayıt | Toplam {total_vets} kayıt")

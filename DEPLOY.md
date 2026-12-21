@@ -30,7 +30,7 @@ Depo kökünde hazır bulunan [`render.yaml`](render.yaml) dosyası hem `patinok
    - `ADMIN_PASSWORD`: Güçlü bir yönetici parolası (en az 12 karakter, harf/rakam/sembol içeren).
 4. **Apply** butonuna tıklayın.
    - Render önce PostgreSQL veritabanını oluşturur, ardından `pip install -r requirements.txt` ile bağımlılıkları kurar.
-   - Başlangıç komutu (`flask db upgrade && gunicorn "app:create_app()" ...`) tüm 9 veritabanı tablosunu ve indekslerini otomatik oluşturur ve uygulamayı başlatır.
+   - Başlangıç komutu (`flask db upgrade && python seed.py && gunicorn "app:create_app()" ...`) tüm 9 veritabanı tablosunu ve başlangıç verilerini (idempotent olarak, tekrar çalışsa da çoğaltmadan) otomatik oluşturur ve uygulamayı başlatır.
 5. Kurulum tamamlandığında backend HTTPS adresinizi not alın (ör. `https://patinokta-backend.onrender.com`).
 
 ### Seçenek B: Neon PostgreSQL + Render Manuel Kurulum
@@ -42,7 +42,7 @@ Veritabanını **Neon** üzerinde barındırmak isterseniz:
    - **Root Directory:** `backend`
    - **Runtime:** `Python 3`
    - **Build Command:** `pip install -r requirements.txt`
-   - **Start Command:** `flask db upgrade && gunicorn "app:create_app()" --bind 0.0.0.0:$PORT --workers 2 --threads 4 --timeout 120`
+   - **Start Command:** `flask db upgrade && python seed.py && gunicorn "app:create_app()" --bind 0.0.0.0:$PORT --workers 2 --threads 4 --timeout 120`
    - **Health Check Path:** `/api/health`
 3. **Environment Variables** sekmesinde aşağıdaki değişkenleri ekleyin:
 
@@ -63,7 +63,7 @@ Veritabanını **Neon** üzerinde barındırmak isterseniz:
 
 ## 3. İlk Veritabanı Verilerinin (Seed) Yüklenmesi
 
-`backend/seed.py` betiği **idempotent** (tekrar çalıştırıldığında mükerrer kayıt oluşturmayan) yapıda yazılmıştır. Türkiye'nin 81 ili, örnek besleme noktaları, belediye veterinerleri ve yönetici hesabını canlı PostgreSQL veritabanına yüklemek için bir kez çalıştırın:
+`backend/seed.py` betiği **idempotent** (tekrar çalıştırıldığında mükerrer kayıt oluşturmayan) yapıda yazılmıştır ve `render.yaml` içindeki `startCommand` ile her yayında otomatik olarak çalışır. İsterseniz yerel bilgisayardan canlı `DATABASE_URL` ile manuel de çalıştırabilirsiniz:
 
 - **Render Shell (ücretli plan)** veya **yerel bilgisayardan canlı `DATABASE_URL` ile**:
 

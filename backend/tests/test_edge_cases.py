@@ -458,6 +458,63 @@ class EdgeCaseTestSuite(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             create_app(WildcardCorsProdConfig)
 
+    # --- 10. Seed Betiği Idempotency Kontrolü ---
+    def test_seed_is_idempotent(self) -> None:
+        import os
+        from unittest.mock import patch
+        from seed import (
+            seed_admin,
+            seed_feeding_points,
+            seed_locations,
+            seed_vet_contacts,
+        )
+
+        env_vars = {
+            "ADMIN_EMAIL": "seed-admin@test.patinokta.org",
+            "ADMIN_PASSWORD": "GucluSeedSifresi123!",
+            "ADMIN_NAME": "Seed Yönetici",
+        }
+        with patch.dict(os.environ, env_vars, clear=False):
+            admin1, created1 = seed_admin()
+            locs1 = seed_locations()
+            pts1 = seed_feeding_points()
+            vets1 = seed_vet_contacts()
+            db.session.commit()
+
+            self.assertIsNotNone(admin1)
+            self.assertTrue(created1)
+            self.assertGreater(locs1, 0)
+            self.assertGreater(pts1, 0)
+            self.assertGreater(vets1, 0)
+
+            counts_first = (
+                User.query.count(),
+                Location.query.count(),
+                FeedingPoint.query.count(),
+                VetContact.query.count(),
+            )
+
+            # İkinci çalışmada hiçbir kayıt çoğaltılmamalı
+            admin2, created2 = seed_admin()
+            locs2 = seed_locations()
+            pts2 = seed_feeding_points()
+            vets2 = seed_vet_contacts()
+            db.session.commit()
+
+            self.assertIsNotNone(admin2)
+            self.assertFalse(created2)
+            self.assertEqual(locs2, 0)
+            self.assertEqual(pts2, 0)
+            self.assertEqual(vets2, 0)
+
+            counts_second = (
+                User.query.count(),
+                Location.query.count(),
+                FeedingPoint.query.count(),
+                VetContact.query.count(),
+            )
+            self.assertEqual(counts_first, counts_second)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

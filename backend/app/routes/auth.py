@@ -1,4 +1,4 @@
-"""Yönetici kimlik doğrulama (imzalı token) ve genel istatistik uçları."""
+"""Kullanıcı kayıt, giriş, çıkış (imzalı Bearer token) ve genel istatistik uçları."""
 
 from __future__ import annotations
 
@@ -6,12 +6,14 @@ from datetime import timedelta
 from functools import wraps
 from typing import Callable
 
-from flask import Blueprint, current_app, g, jsonify, request
+from flask import Blueprint, current_app, g, jsonify, request, session
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from sqlalchemy import case, func
+from sqlalchemy.exc import IntegrityError
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from app import db, limiter
-from app.errors import AuthError, ForbiddenError
+from app.errors import AuthError, ConflictError, ForbiddenError
 from app.models import (
     FeedingLog,
     FeedingPoint,
@@ -21,11 +23,18 @@ from app.models import (
     VetContact,
     utc_now,
 )
-from app.validators import require_json_body, validate_email, validate_text
+from app.validators import (
+    ValidationError,
+    require_json_body,
+    validate_email,
+    validate_password,
+    validate_text,
+)
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/api")
 
 _TOKEN_SALT = "patinokta-admin-auth-v1"
+_DUMMY_PASSWORD_HASH = generate_password_hash("PatiNoktaTimingGuard123!")
 
 
 def _get_serializer() -> URLSafeTimedSerializer:
@@ -35,8 +44,17 @@ def _get_serializer() -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(secret_key, salt=_TOKEN_SALT)
 
 
-def generate_admin_token(user: User) -> str:
-    """Yönetici için sunucu tarafında imzalanmış zaman damgalı token üretir."""
+def _get_token_max_age() -> int:
+    return int(
+        current_app.config.get(
+            "AUTH_TOKEN_MAX_AGE",
+            current_app.config.get("ADMIN_TOKEN_MAX_AGE", 86400),
+        )
+    )
+
+
+def generate_auth_token(user: User) -> str:
+    """Kullanıcı için sunucu tarafında imzalanmış zaman damgalı token üretir."""
     serializer = _get_serializer()
     return serializer.dumps(
         {
@@ -47,9 +65,9 @@ def generate_admin_token(user: User) -> str:
     )
 
 
-def verify_admin_token(token: str) -> dict:
+def verify_auth_token(token: str) -> dict:
     """İmzalı tokenı doğrular; süresi dolmuş veya geçersizse AuthError fırlatır."""
-    max_age = int(current_app.config.get("ADMIN_TOKEN_MAX_AGE", 86400))
+    max_age = _get_token_max_age()
     serializer = _get_serializer()
     try:
         payload = serializer.loads(token, max_age=max_age)
@@ -63,59 +81,159 @@ def verify_admin_token(token: str) -> dict:
     return payload
 
 
+# Geriye dönük uyumluluk için mevcut isimleri koru
+generate_admin_token = generate_auth_token
+verify_admin_token = verify_auth_token
+
+
+def _extract_authenticated_user(*, missing_message: str) -> User:
+    auth_header = request.headers.get("Authorization", "").strip()
+    if not auth_header.startswith("Bearer "):
+        raise AuthError(missing_message)
+
+    token = auth_header[7:].strip()
+    if not token:
+        raise AuthError(missing_message)
+
+    payload = verify_auth_token(token)
+    user = db.session.get(User, payload["sub"])
+    if user is None:
+        raise AuthError("Oturum geçersiz. Lütfen yeniden giriş yapın.")
+    return user
+
+
+def require_auth(view_func: Callable) -> Callable:
+    """Giriş yapmış herhangi bir kullanıcıyı (volunteer/admin) Bearer token ile doğrular."""
+
+    @wraps(view_func)
+    def wrapped(*args, **kwargs):
+        user = _extract_authenticated_user(
+            missing_message="Bu işlem için giriş yapmanız gereklidir."
+        )
+        g.current_user = user
+        if user.role == "admin":
+            g.current_admin = user
+        return view_func(*args, **kwargs)
+
+    return wrapped
+
+
 def require_admin(view_func: Callable) -> Callable:
     """Yönetici yetkisi gerektiren uçları Bearer imzalı token ile korur."""
 
     @wraps(view_func)
     def wrapped(*args, **kwargs):
-        auth_header = request.headers.get("Authorization", "").strip()
-        if not auth_header.startswith("Bearer "):
-            raise AuthError("Bu işlem için yönetici girişi gereklidir.")
-
-        token = auth_header[7:].strip()
-        if not token:
-            raise AuthError("Bu işlem için yönetici girişi gereklidir.")
-
-        payload = verify_admin_token(token)
-        user = db.session.get(User, payload["sub"])
-        if user is None:
-            raise AuthError("Yönetici hesabı bulunamadı.")
+        user = _extract_authenticated_user(
+            missing_message="Bu işlem için yönetici girişi gereklidir."
+        )
         if user.role != "admin":
             raise ForbiddenError("Bu işlem için yönetici yetkisi gereklidir.")
 
+        g.current_user = user
         g.current_admin = user
         return view_func(*args, **kwargs)
 
     return wrapped
 
 
-@auth_bp.post("/auth/login")
-@limiter.limit("10 per minute")
-def admin_login():
+@auth_bp.post("/auth/register")
+@limiter.limit("5 per hour")
+def register_user():
     data = require_json_body(request)
-    email = validate_email(data.get("email"))
-    password = validate_text(
-        data.get("password"),
-        "Şifre",
-        field="password",
+
+    name = validate_text(
+        data.get("name"),
+        "Ad Soyad",
+        field="name",
         required=True,
-        min_length=1,
+        min_length=2,
+        max_length=80,
+    )
+    email = validate_email(data.get("email"), field="email")
+    password = validate_password(
+        data.get("password"),
+        field="password",
+        enforce_strength=True,
+        min_length=8,
         max_length=128,
     )
-    assert password is not None
+    password_confirm = data.get("password_confirm")
+    if password_confirm is None or not isinstance(password_confirm, str) or not password_confirm:
+        raise ValidationError("Şifre tekrarı alanı zorunludur.", field="password_confirm")
+    if password != password_confirm:
+        raise ValidationError("Şifreler birbiriyle eşleşmiyor.", field="password_confirm")
 
-    user = User.query.filter_by(email=email).first()
-    if user is None or not user.check_password(password):
-        raise AuthError("E-posta veya şifre hatalı.")
-    if user.role != "admin":
-        raise ForbiddenError("Bu panel yalnızca yöneticiler içindir.")
+    assert name is not None
 
-    token = generate_admin_token(user)
-    expires_in = int(current_app.config.get("ADMIN_TOKEN_MAX_AGE", 86400))
+    existing = User.query.filter_by(email=email).first()
+    if existing is not None:
+        raise ConflictError("Bu e-posta adresi ile kayıtlı bir hesap zaten mevcut.")
+
+    # İstek gövdesinden gelen role alanı KESİNLİKLE yok sayılır; yeni kayıtlar daima volunteer olur.
+    user = User(
+        name=name,
+        email=email,
+        role="volunteer",
+    )
+    user.set_password(password)
+    db.session.add(user)
+    try:
+        db.session.commit()
+    except IntegrityError as exc:
+        db.session.rollback()
+        raise ConflictError(
+            "Bu e-posta adresi ile kayıtlı bir hesap zaten mevcut."
+        ) from exc
+
+    token = generate_auth_token(user)
+    expires_in = _get_token_max_age()
     return (
         jsonify(
             {
-                "message": "Yönetici girişi başarılı.",
+                "message": "Kayıt başarılı. PatiNokta'ya hoş geldiniz!",
+                "token": token,
+                "token_type": "Bearer",
+                "expires_in": expires_in,
+                "user": user.to_dict(),
+            }
+        ),
+        201,
+    )
+
+
+@auth_bp.post("/auth/login")
+@limiter.limit("10 per minute")
+def login_user():
+    data = require_json_body(request)
+    email = validate_email(data.get("email"), field="email")
+    password = validate_password(
+        data.get("password"),
+        field="password",
+        enforce_strength=False,
+        min_length=1,
+        max_length=128,
+    )
+
+    user = User.query.filter_by(email=email).first()
+    if user is None:
+        # E-posta varlığını zamanlama farkıyla belli etmemek için sabit maliyetli kontrol
+        check_password_hash(_DUMMY_PASSWORD_HASH, password)
+        raise AuthError("E-posta veya şifre hatalı.")
+
+    if not user.check_password(password):
+        raise AuthError("E-posta veya şifre hatalı.")
+
+    token = generate_auth_token(user)
+    expires_in = _get_token_max_age()
+    welcome_message = (
+        "Yönetici girişi başarılı."
+        if user.role == "admin"
+        else "Giriş başarılı. Hoş geldiniz!"
+    )
+    return (
+        jsonify(
+            {
+                "message": welcome_message,
                 "token": token,
                 "token_type": "Bearer",
                 "expires_in": expires_in,
@@ -126,10 +244,17 @@ def admin_login():
     )
 
 
+@auth_bp.post("/auth/logout")
+@limiter.limit("30 per minute")
+def logout_user():
+    session.clear()
+    return jsonify({"message": "Oturumunuz güvenli şekilde kapatıldı."}), 200
+
+
 @auth_bp.get("/auth/me")
-@require_admin
-def admin_me():
-    return jsonify({"user": g.current_admin.to_dict()}), 200
+@require_auth
+def get_current_user():
+    return jsonify({"user": g.current_user.to_dict()}), 200
 
 
 @auth_bp.get("/stats")

@@ -9,6 +9,7 @@ import {
   Info,
   Loader2,
   MapPin,
+  Phone,
   Share2,
 } from 'lucide-react';
 import Modal from './Modal';
@@ -19,6 +20,7 @@ const NICKNAME_STORAGE_KEY = 'patinokta_volunteer_nickname';
 const MIN_NAME_LENGTH = 2;
 const MAX_NAME_LENGTH = 100;
 const MAX_NOTE_LENGTH = 400;
+const MAX_CONTACT_INFO_LENGTH = 150;
 const MAX_AMOUNT = 99999999.99;
 
 const SUPPORT_OPTIONS = [
@@ -79,11 +81,18 @@ function parseAmount(rawValue) {
   return Number(normalized);
 }
 
-export default function VotePollModal({ isOpen, onClose, poll, onSuccess }) {
+export default function VotePollModal({
+  isOpen,
+  onClose,
+  poll,
+  defaultVolunteerName = '',
+  onSuccess,
+}) {
   const formId = useId();
   const [volunteerName, setVolunteerName] = useState('');
   const [supportType, setSupportType] = useState('maddi_destek');
   const [pledgeAmount, setPledgeAmount] = useState('');
+  const [contactInfo, setContactInfo] = useState('');
   const [note, setNote] = useState('');
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
@@ -91,14 +100,15 @@ export default function VotePollModal({ isOpen, onClose, poll, onSuccess }) {
 
   useEffect(() => {
     if (!isOpen) return;
-    setVolunteerName(readStoredNickname());
+    setVolunteerName(defaultVolunteerName || readStoredNickname());
     setSupportType(poll && poll.estimated_cost > 0 ? 'maddi_destek' : 'veteriner_ulasim');
     setPledgeAmount('');
+    setContactInfo('');
     setNote('');
     setErrors({});
     setSubmitError('');
     setIsSubmitting(false);
-  }, [isOpen, poll?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isOpen, poll?.id, defaultVolunteerName]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const clearFieldError = (field) => {
     if (errors[field]) {
@@ -118,6 +128,7 @@ export default function VotePollModal({ isOpen, onClose, poll, onSuccess }) {
     const nextErrors = {};
     const cleanName = stripHtmlTags(volunteerName);
     const cleanNote = stripHtmlTags(note);
+    const cleanContactInfo = stripHtmlTags(contactInfo);
     const rawAmount = String(pledgeAmount).trim();
     const parsedAmount = parseAmount(rawAmount);
 
@@ -141,6 +152,12 @@ export default function VotePollModal({ isOpen, onClose, poll, onSuccess }) {
       }
     }
 
+    if (cleanContactInfo && cleanContactInfo.length < 3) {
+      nextErrors.contact_info = 'İletişim bilgisi en az 3 karakter olmalıdır.';
+    } else if (cleanContactInfo.length > MAX_CONTACT_INFO_LENGTH) {
+      nextErrors.contact_info = `İletişim bilgisi en fazla ${MAX_CONTACT_INFO_LENGTH} karakter olabilir.`;
+    }
+
     if (cleanNote.length > MAX_NOTE_LENGTH) {
       nextErrors.note = `Destek notu en fazla ${MAX_NOTE_LENGTH} karakter olabilir.`;
     }
@@ -161,6 +178,9 @@ export default function VotePollModal({ isOpen, onClose, poll, onSuccess }) {
     };
     if (cleanNote) {
       payload.note = cleanNote;
+    }
+    if (cleanContactInfo) {
+      payload.contact_info = cleanContactInfo;
     }
 
     try {
@@ -426,6 +446,51 @@ export default function VotePollModal({ isOpen, onClose, poll, onSuccess }) {
           {errors.pledge_amount && (
             <p id={`${formId}-amount-err`} className="mt-1 text-xs font-medium text-[#DC2626]">
               {errors.pledge_amount}
+            </p>
+          )}
+        </div>
+
+        {/* İletişim Bilgisi (Opsiyonel) */}
+        <div>
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <label
+              htmlFor={`${formId}-contact-info`}
+              className="text-sm font-semibold text-slate-800"
+            >
+              İletişim Bilgisi (Araç / Geçici Yuva / Teyit için){' '}
+              <span className="text-xs font-normal text-slate-500">(Opsiyonel)</span>
+            </label>
+            <span className="text-xs text-slate-400">
+              {contactInfo.length}/{MAX_CONTACT_INFO_LENGTH}
+            </span>
+          </div>
+          <div className="relative">
+            <Phone
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <input
+              id={`${formId}-contact-info`}
+              type="text"
+              maxLength={MAX_CONTACT_INFO_LENGTH}
+              value={contactInfo}
+              onChange={(event) => {
+                setContactInfo(event.target.value);
+                clearFieldError('contact_info');
+              }}
+              placeholder="Örn: 0532 000 00 00 veya WhatsApp / @kullanici"
+              aria-invalid={Boolean(errors.contact_info)}
+              aria-describedby={errors.contact_info ? `${formId}-contact-info-err` : undefined}
+              className={`min-h-[44px] w-full rounded-xl border pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:bg-white focus:outline-none ${
+                errors.contact_info
+                  ? 'border-red-300 bg-[#FEF2F2]/40 focus:border-[#DC2626]'
+                  : 'border-slate-200 bg-slate-50/70 focus:border-[#15803D]'
+              }`}
+            />
+          </div>
+          {errors.contact_info && (
+            <p id={`${formId}-contact-info-err`} className="mt-1 text-xs font-medium text-[#DC2626]">
+              {errors.contact_info}
             </p>
           )}
         </div>

@@ -44,6 +44,7 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     CORS(
         app,
         resources={r"/api/*": {"origins": app.config.get("CORS_ORIGINS", [])}},
+        supports_credentials=True,
     )
 
     limiter.init_app(app)

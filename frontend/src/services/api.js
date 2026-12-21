@@ -12,11 +12,12 @@ const API_BASE_URL = (
   RAW_API_BASE_URL || (import.meta.env.DEV ? 'http://127.0.0.1:5000/api' : '/api')
 ).replace(/\/+$/, '');
 
-const ADMIN_TOKEN_STORAGE_KEY = 'patinokta_admin_token';
+const AUTH_TOKEN_STORAGE_KEY = 'patinokta_auth_token';
+const LEGACY_ADMIN_TOKEN_STORAGE_KEY = 'patinokta_admin_token';
 
 const STATUS_ERROR_MESSAGES = {
   400: 'Gönderilen bilgiler geçersiz. Lütfen alanları kontrol edin.',
-  401: 'Bu işlem için yönetici girişi gereklidir.',
+  401: 'Bu işlem için giriş yapmanız gereklidir.',
   403: 'Bu işlem için yetkiniz bulunmuyor.',
   404: 'Aradığınız kayıt bulunamadı.',
   409: 'Bu kayıt zaten mevcut.',
@@ -27,30 +28,40 @@ const STATUS_ERROR_MESSAGES = {
   503: 'Hizmet geçici olarak kullanılamıyor. Lütfen kısa süre sonra tekrar deneyin.',
 };
 
-export function getAdminToken() {
+export const AUTH_TOKEN_EVENT = 'patinokta:auth-token-changed';
+export const ADMIN_TOKEN_EVENT = AUTH_TOKEN_EVENT;
+
+export function getAuthToken() {
   try {
-    return sessionStorage.getItem(ADMIN_TOKEN_STORAGE_KEY) || '';
+    return (
+      localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) ||
+      sessionStorage.getItem(LEGACY_ADMIN_TOKEN_STORAGE_KEY) ||
+      ''
+    );
   } catch {
     return '';
   }
 }
 
-export const ADMIN_TOKEN_EVENT = 'patinokta:admin-token-changed';
-
-export function setAdminToken(token) {
+export function setAuthToken(token) {
   try {
     if (token) {
-      sessionStorage.setItem(ADMIN_TOKEN_STORAGE_KEY, token);
+      localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+      sessionStorage.removeItem(LEGACY_ADMIN_TOKEN_STORAGE_KEY);
     } else {
-      sessionStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
+      localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+      sessionStorage.removeItem(LEGACY_ADMIN_TOKEN_STORAGE_KEY);
     }
     if (typeof window !== 'undefined') {
-      window.dispatchEvent(new Event(ADMIN_TOKEN_EVENT));
+      window.dispatchEvent(new Event(AUTH_TOKEN_EVENT));
     }
   } catch {
     // Tarayıcı depolama erişimi kısıtlıysa sessizce devam et
   }
 }
+
+export const getAdminToken = getAuthToken;
+export const setAdminToken = setAuthToken;
 
 export function extractErrorMessage(error) {
   if (!error) {
@@ -97,7 +108,7 @@ const api = axios.create({
 
 api.interceptors.request.use(
   (config) => {
-    const token = getAdminToken();
+    const token = getAuthToken();
     if (token && !config.headers.Authorization) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -109,8 +120,11 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
-      setAdminToken('');
+    const requestUrl = String(error.config?.url || '');
+    const isAuthAttempt =
+      requestUrl.includes('/auth/login') || requestUrl.includes('/auth/register');
+    if (error.response?.status === 401 && !isAuthAttempt && getAuthToken()) {
+      setAuthToken('');
     }
     const friendlyMessage = extractErrorMessage(error);
     error.userMessage = friendlyMessage;
@@ -289,18 +303,38 @@ export async function deleteVet(vetId) {
   return data;
 }
 
-// --- Yönetici Kimlik Doğrulama ---
-export async function adminLogin(payload) {
-  const { data } = await api.post('/auth/login', payload);
+// --- Kimlik Doğrulama (Gönüllü & Yönetici) ---
+export async function registerUser(payload) {
+  const { data } = await api.post('/auth/register', payload);
   if (data?.token) {
-    setAdminToken(data.token);
+    setAuthToken(data.token);
   }
   return data;
 }
 
-export async function fetchAdminMe(signal) {
+export async function loginUser(payload) {
+  const { data } = await api.post('/auth/login', payload);
+  if (data?.token) {
+    setAuthToken(data.token);
+  }
+  return data;
+}
+
+export async function logoutUser() {
+  try {
+    const { data } = await api.post('/auth/logout');
+    return data;
+  } finally {
+    setAuthToken('');
+  }
+}
+
+export async function fetchCurrentUser(signal) {
   const { data } = await api.get('/auth/me', { signal });
   return data;
 }
+
+export const adminLogin = loginUser;
+export const fetchAdminMe = fetchCurrentUser;
 
 export default api;

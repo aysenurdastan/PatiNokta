@@ -133,6 +133,8 @@ export default function ChatPage({
   cities = [],
   loadingCities = false,
   defaultCity = '',
+  targetRoom = '',
+  defaultNickname = '',
   isAdmin = false,
   onShowToast,
 }) {
@@ -142,7 +144,7 @@ export default function ChatPage({
   const messageId = useId();
 
   const [selectedRoom, setSelectedRoom] = useState(
-    () => defaultCity || GENERAL_ROOM,
+    () => targetRoom || defaultCity || GENERAL_ROOM,
   );
   const [roomSearch, setRoomSearch] = useState('');
   const debouncedRoomSearch = useDebounce(roomSearch, 300);
@@ -159,7 +161,9 @@ export default function ChatPage({
   const [reloadTick, setReloadTick] = useState(0);
   const [nowTick, setNowTick] = useState(0);
 
-  const [nickname, setNickname] = useState(() => readStoredNickname());
+  const [nickname, setNickname] = useState(
+    () => defaultNickname || readStoredNickname(),
+  );
   const [messageText, setMessageText] = useState('');
   const [formError, setFormError] = useState('');
   const [nicknameError, setNicknameError] = useState('');
@@ -186,6 +190,20 @@ export default function ChatPage({
   useEffect(() => {
     activeRoomRef.current = selectedRoom;
   }, [selectedRoom]);
+
+  // Tedavi anketi gibi başka bir sekmeden doğrudan il odasına yönlendirilirse odayı aç
+  useEffect(() => {
+    if (targetRoom) {
+      setSelectedRoom(targetRoom);
+    }
+  }, [targetRoom]);
+
+  // Kullanıcı giriş yaptığında adını sohbet takma adı alanına otomatik doldur (düzenlenebilir)
+  useEffect(() => {
+    if (defaultNickname) {
+      setNickname(defaultNickname);
+    }
+  }, [defaultNickname]);
 
   // Eğer iller yüklendikten sonra seçili oda listede yoksa Genel odaya dön
   useEffect(() => {

@@ -12,11 +12,13 @@ import AdminLoginModal from './components/AdminLoginModal';
 import EmptyState from './components/EmptyState';
 import FeedModal from './components/FeedModal';
 import FilterBar from './components/FilterBar';
+import LoginModal from './components/LoginModal';
 import Modal from './components/Modal';
 import Navbar from './components/Navbar';
 import Pagination from './components/Pagination';
 import PointCard from './components/PointCard';
 import PointDetailModal from './components/PointDetailModal';
+import RegisterModal from './components/RegisterModal';
 import SeasonalAlertBanner from './components/SeasonalAlertBanner';
 import SkeletonCard from './components/SkeletonCard';
 import StatsBar from './components/StatsBar';
@@ -24,15 +26,16 @@ import Toast from './components/Toast';
 import VolunteerContributionBadge from './components/VolunteerContributionBadge';
 import { useDebounce } from './hooks/useDebounce';
 import {
-  ADMIN_TOKEN_EVENT,
+  AUTH_TOKEN_EVENT,
   deletePoint,
   extractErrorMessage,
-  fetchAdminMe,
   fetchCities,
+  fetchCurrentUser,
   fetchDistricts,
   fetchPoints,
   fetchStats,
-  getAdminToken,
+  getAuthToken,
+  logoutUser,
 } from './services/api';
 import {
   readVolunteerContributions,
@@ -84,6 +87,8 @@ export default function App() {
   const [detailReloadVersion, setDetailReloadVersion] = useState(0);
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+  const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
   const [feedTargetPoint, setFeedTargetPoint] = useState(null);
   const [detailTargetPoint, setDetailTargetPoint] = useState(null);
@@ -91,12 +96,16 @@ export default function App() {
   const [isDeletingPoint, setIsDeletingPoint] = useState(false);
   const [pollsPrefill, setPollsPrefill] = useState({ city: '', district: '', title: '' });
   const [vetsPrefill, setVetsPrefill] = useState({ city: '', district: '' });
+  const [chatTargetCity, setChatTargetCity] = useState('');
 
   const [toast, setToast] = useState(null);
-  const [adminUser, setAdminUser] = useState(null);
+  const [currentUser, setCurrentUser] = useState(null);
   const [contributions, setContributions] = useState(() =>
     readVolunteerContributions(),
   );
+
+  const isAdmin = currentUser?.role === 'admin';
+  const adminUser = isAdmin ? currentUser : null;
 
   const debouncedSearch = useDebounce(filters.q, 300);
 
@@ -113,37 +122,36 @@ export default function App() {
     setToast(null);
   }, []);
 
-  // Oturumda yönetici tokenı varsa sunucu üzerinden doğrula
+  // Oturumda imzalı token varsa sayfa yenilendiğinde sunucu üzerinden doğrula
   useEffect(() => {
     let controller = null;
 
-    const verifyAdminSession = () => {
+    const verifyAuthSession = () => {
       controller?.abort();
-      const token = getAdminToken();
+      const token = getAuthToken();
       if (!token) {
-        setAdminUser(null);
+        setCurrentUser(null);
         return;
       }
 
       controller = new AbortController();
-      fetchAdminMe(controller.signal)
+      fetchCurrentUser(controller.signal)
         .then((data) => {
           if (controller?.signal.aborted) return;
-          const user = data?.user;
-          setAdminUser(user && user.role === 'admin' ? user : null);
+          setCurrentUser(data?.user || null);
         })
         .catch(() => {
           if (!controller?.signal.aborted) {
-            setAdminUser(null);
+            setCurrentUser(null);
           }
         });
     };
 
-    verifyAdminSession();
-    window.addEventListener(ADMIN_TOKEN_EVENT, verifyAdminSession);
+    verifyAuthSession();
+    window.addEventListener(AUTH_TOKEN_EVENT, verifyAuthSession);
     return () => {
       controller?.abort();
-      window.removeEventListener(ADMIN_TOKEN_EVENT, verifyAdminSession);
+      window.removeEventListener(AUTH_TOKEN_EVENT, verifyAuthSession);
     };
   }, []);
 
@@ -307,29 +315,50 @@ export default function App() {
     setIsAddModalOpen(true);
   }, []);
 
+  const handleLoginClick = useCallback(() => {
+    setIsRegisterModalOpen(false);
+    setIsLoginModalOpen(true);
+  }, []);
+
+  const handleRegisterClick = useCallback(() => {
+    setIsLoginModalOpen(false);
+    setIsRegisterModalOpen(true);
+  }, []);
+
   const handleAdminClick = useCallback(() => {
     setIsAdminModalOpen(true);
   }, []);
 
-  const handleAdminLoginSuccess = useCallback(
+  const handleAuthSuccess = useCallback(
     (response) => {
-      if (response?.user) {
-        setAdminUser(response.user);
+      const user = response?.user || null;
+      if (user) {
+        setCurrentUser(user);
       }
+      const isRoleAdmin = user?.role === 'admin';
       showToast(
         response?.message ||
-          'Yönetici girişi başarılı. Tüm sekmelerde moderasyon yetkisi aktif.',
+          (isRoleAdmin
+            ? 'Yönetici girişi başarılı. Tüm sekmelerde moderasyon yetkisi aktif.'
+            : 'Giriş başarılı. PatiNokta gönüllü oturumunuz açıldı.'),
         'success',
-        'Yönetici Girişi',
+        isRoleAdmin ? 'Yönetici Girişi' : 'Hoş Geldiniz',
       );
     },
     [showToast],
   );
 
-  const handleAdminLogoutSuccess = useCallback(() => {
-    setAdminUser(null);
-    setDeleteTargetPoint(null);
-    showToast('Yönetici oturumu güvenli şekilde kapatıldı.', 'info', 'Çıkış Yapıldı');
+  const handleLogout = useCallback(async () => {
+    try {
+      await logoutUser();
+    } catch {
+      // Yerel token zaten temizlenir
+    } finally {
+      setCurrentUser(null);
+      setDeleteTargetPoint(null);
+      setIsAdminModalOpen(false);
+      showToast('Oturumunuz güvenli şekilde kapatıldı.', 'info', 'Çıkış Yapıldı');
+    }
   }, [showToast]);
 
   const handleRequestDeletePoint = useCallback((point) => {
@@ -594,7 +623,25 @@ export default function App() {
     if (tab !== 'vets') {
       setVetsPrefill({ city: '', district: '' });
     }
+    if (tab !== 'chat') {
+      setChatTargetCity('');
+    }
   }, []);
+
+  const handleNavigateToChatFromPoll = useCallback(
+    (city) => {
+      setChatTargetCity(city || 'Genel');
+      setActiveTab('chat');
+      showToast(
+        city
+          ? `${city} sohbet odası koordinasyon için açıldı.`
+          : 'Gönüllü sohbet odası açıldı.',
+        'info',
+        'Sohbet Koordinasyonu',
+      );
+    },
+    [showToast],
+  );
 
   const handleNavigateToPollsFromPoint = useCallback(
     (point) => {
@@ -645,8 +692,11 @@ export default function App() {
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
         onNewPointClick={handleNewPointClick}
+        onLoginClick={handleLoginClick}
+        onRegisterClick={handleRegisterClick}
+        onLogoutClick={handleLogout}
         onAdminClick={handleAdminClick}
-        adminUser={adminUser}
+        currentUser={currentUser}
         openPollsCount={stats?.open_polls ?? 0}
       />
 
@@ -785,8 +835,10 @@ export default function App() {
             <ChatPage
               cities={cities}
               loadingCities={loadingCities}
-              defaultCity={filters.city}
-              isAdmin={Boolean(adminUser)}
+              defaultCity={chatTargetCity || filters.city}
+              targetRoom={chatTargetCity}
+              defaultNickname={currentUser?.name || ''}
+              isAdmin={isAdmin}
               onShowToast={showToast}
             />
           </Suspense>
@@ -800,10 +852,12 @@ export default function App() {
               defaultCity={pollsPrefill.city}
               defaultDistrict={pollsPrefill.district}
               prefillPointTitle={pollsPrefill.title}
-              isAdmin={Boolean(adminUser)}
+              defaultVolunteerName={currentUser?.name || ''}
+              isAdmin={isAdmin}
               onShowToast={showToast}
               onStatsChanged={handleRefreshStats}
               onPollSupported={handlePollSupported}
+              onNavigateToChat={handleNavigateToChatFromPoll}
             />
           </Suspense>
         )}
@@ -855,6 +909,7 @@ export default function App() {
         isOpen={Boolean(feedTargetPoint)}
         onClose={() => setFeedTargetPoint(null)}
         point={feedTargetPoint}
+        defaultVolunteerName={currentUser?.name || ''}
         onSuccess={handlePointFed}
       />
 
@@ -863,7 +918,8 @@ export default function App() {
         onClose={() => setDetailTargetPoint(null)}
         point={detailTargetPoint}
         reloadVersion={detailReloadVersion}
-        isAdmin={Boolean(adminUser)}
+        defaultAuthorName={currentUser?.name || ''}
+        isAdmin={isAdmin}
         onOpenFeed={(point) => setFeedTargetPoint(point)}
         onDeletePoint={handleRequestDeletePoint}
         onNoteCreated={handleNoteCreated}
@@ -873,12 +929,26 @@ export default function App() {
         onNavigateToVets={handleNavigateToVetsFromPoint}
       />
 
+      <LoginModal
+        isOpen={isLoginModalOpen}
+        onClose={() => setIsLoginModalOpen(false)}
+        onSuccess={handleAuthSuccess}
+        onSwitchToRegister={handleRegisterClick}
+      />
+
+      <RegisterModal
+        isOpen={isRegisterModalOpen}
+        onClose={() => setIsRegisterModalOpen(false)}
+        onSuccess={handleAuthSuccess}
+        onSwitchToLogin={handleLoginClick}
+      />
+
       <AdminLoginModal
         isOpen={isAdminModalOpen}
         onClose={() => setIsAdminModalOpen(false)}
         adminUser={adminUser}
-        onLoginSuccess={handleAdminLoginSuccess}
-        onLogoutSuccess={handleAdminLogoutSuccess}
+        onLoginSuccess={handleAuthSuccess}
+        onLogoutSuccess={handleLogout}
       />
 
       {/* Yönetici Besleme Noktası Silme Onay Modalı */}

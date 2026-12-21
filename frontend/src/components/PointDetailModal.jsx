@@ -64,6 +64,7 @@ export default function PointDetailModal({
   onClose,
   point,
   reloadVersion = 0,
+  defaultAuthorName = '',
   isAdmin = false,
   onOpenFeed,
   onDeletePoint,
@@ -128,7 +129,7 @@ export default function PointDetailModal({
   // Farklı bir nokta açıldığında not formunu sıfırla
   useEffect(() => {
     if (!isOpen) return;
-    setAuthorName('');
+    setAuthorName(defaultAuthorName || '');
     setMessage('');
     setIsUrgent(false);
     setNoteErrors({});
@@ -136,7 +137,7 @@ export default function PointDetailModal({
     setIsSubmittingNote(false);
     setDeleteNoteTarget(null);
     setIsDeletingNote(false);
-  }, [isOpen, point?.id]);
+  }, [isOpen, point?.id, defaultAuthorName]);
 
   const handleConfirmDeleteNote = async () => {
     if (!deleteNoteTarget || isDeletingNote || !point?.id) return;

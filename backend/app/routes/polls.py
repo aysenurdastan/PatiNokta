@@ -25,6 +25,7 @@ from app.validators import (
     sanitize_text,
     validate_choice,
     validate_decimal,
+    validate_phone,
     validate_text,
 )
 
@@ -184,6 +185,8 @@ def list_polls():
                 TreatmentPoll.city.ilike(pattern, escape="\\"),
                 TreatmentPoll.district.ilike(pattern, escape="\\"),
                 TreatmentPoll.animal_info.ilike(pattern, escape="\\"),
+                TreatmentPoll.clinic_name.ilike(pattern, escape="\\"),
+                TreatmentPoll.location_detail.ilike(pattern, escape="\\"),
             )
         )
 
@@ -300,6 +303,44 @@ def create_poll():
         min_value=Decimal("0.00"),
         max_value=Decimal("99999999.99"),
     )
+    contact_name = validate_text(
+        data.get("contact_name"),
+        "İlan sahibi adı",
+        field="contact_name",
+        required=False,
+        min_length=2,
+        max_length=100,
+    )
+    contact_phone = validate_phone(
+        data.get("contact_phone"),
+        "İletişim telefonu",
+        field="contact_phone",
+        required=False,
+        max_length=30,
+    )
+    clinic_name = validate_text(
+        data.get("clinic_name"),
+        "Veteriner kliniği adı",
+        field="clinic_name",
+        required=False,
+        min_length=2,
+        max_length=150,
+    )
+    clinic_phone = validate_phone(
+        data.get("clinic_phone"),
+        "Klinik telefonu",
+        field="clinic_phone",
+        required=False,
+        max_length=30,
+    )
+    location_detail = validate_text(
+        data.get("location_detail"),
+        "Bulunma / teslim konumu tarifi",
+        field="location_detail",
+        required=False,
+        min_length=2,
+        max_length=300,
+    )
 
     assert title is not None and raw_city is not None
     assert district is not None and animal_info is not None
@@ -316,6 +357,11 @@ def create_poll():
         estimated_cost=estimated_cost,
         pledged_amount=Decimal("0.00"),
         status="aktif",
+        contact_name=contact_name,
+        contact_phone=contact_phone,
+        clinic_name=clinic_name,
+        clinic_phone=clinic_phone,
+        location_detail=location_detail,
     )
     db.session.add(poll)
     db.session.commit()
@@ -382,6 +428,14 @@ def vote_poll(poll_id: int):
         max_length=MAX_VOTE_NOTE_LENGTH,
         allow_multiline=True,
     )
+    contact_info = validate_text(
+        data.get("contact_info"),
+        "İletişim bilgisi",
+        field="contact_info",
+        required=False,
+        min_length=3,
+        max_length=150,
+    )
 
     assert volunteer_name is not None and support_type is not None
 
@@ -397,6 +451,7 @@ def vote_poll(poll_id: int):
         support_type=support_type,
         pledge_amount=pledge_amount,
         note=note,
+        contact_info=contact_info,
     )
     db.session.add(vote)
     db.session.flush()

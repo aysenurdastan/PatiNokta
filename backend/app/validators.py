@@ -177,6 +177,55 @@ def validate_email(value: Any, *, field: str = "email") -> str:
     return normalized
 
 
+def validate_password(
+    value: Any,
+    *,
+    field: str = "password",
+    enforce_strength: bool = True,
+    min_length: int = 8,
+    max_length: int = 128,
+) -> str:
+    """Şifre uzunluğunu ve (kayıt sırasında) güç kurallarını doğrular."""
+    if value is None or not isinstance(value, str):
+        raise ValidationError("Şifre alanı zorunludur.", field=field)
+
+    if "\x00" in value:
+        raise ValidationError("Şifre geçersiz karakter içeriyor.", field=field)
+
+    if not value.strip():
+        raise ValidationError("Şifre alanı boş bırakılamaz.", field=field)
+
+    if len(value) > max_length:
+        raise ValidationError(
+            f"Şifre en fazla {max_length} karakter olabilir.",
+            field=field,
+        )
+
+    if enforce_strength:
+        if len(value) < min_length:
+            raise ValidationError(
+                f"Şifre en az {min_length} karakter olmalıdır.",
+                field=field,
+            )
+        if not any(ch.isupper() for ch in value):
+            raise ValidationError(
+                "Şifre en az 1 büyük harf içermelidir.",
+                field=field,
+            )
+        if not any(ch.islower() for ch in value):
+            raise ValidationError(
+                "Şifre en az 1 küçük harf içermelidir.",
+                field=field,
+            )
+        if not any(ch.isdigit() for ch in value):
+            raise ValidationError(
+                "Şifre en az 1 rakam içermelidir.",
+                field=field,
+            )
+
+    return value
+
+
 def parse_pagination(
     args: Any,
     *,

@@ -308,18 +308,17 @@ class EdgeCaseTestSuite(unittest.TestCase):
 
     # --- 6. Yetkisiz (401) ve Rol Yetersiz (403) İşlemler ---
     def test_unauthorized_and_forbidden_admin_actions(self) -> None:
-        protected_calls = [
+        admin_only_calls = [
             ("DELETE", f"/api/points/{self.point.id}"),
             ("DELETE", f"/api/notes/{self.note.id}"),
             ("DELETE", f"/api/chat/messages/{self.chat_msg.id}"),
             ("DELETE", f"/api/polls/{self.poll.id}"),
             ("PATCH", f"/api/polls/{self.poll.id}/status"),
             ("DELETE", f"/api/vets/{self.vet.id}"),
-            ("GET", "/api/auth/me"),
         ]
 
         # Tokensiz -> 401
-        for method, path in protected_calls:
+        for method, path in admin_only_calls + [("GET", "/api/auth/me")]:
             resp = self.client.open(path, method=method)
             self.assertEqual(resp.status_code, 401, f"{method} {path} tokensiz 401 dönmeli")
 
@@ -328,25 +327,41 @@ class EdgeCaseTestSuite(unittest.TestCase):
         resp_bad = self.client.delete(f"/api/points/{self.point.id}", headers=bad_hdrs)
         self.assertEqual(resp_bad.status_code, 401)
 
-        # Gönüllü rolüyle (admin olmayan imzalı token) -> 403
+        # Gönüllü rolüyle (admin olmayan imzalı token) -> yönetici uçlarında 403
         vol_hdrs = self._auth_header(self.regular_token)
-        for method, path in protected_calls:
+        for method, path in admin_only_calls:
             resp = self.client.open(path, method=method, headers=vol_hdrs)
             self.assertEqual(resp.status_code, 403, f"{method} {path} gönüllü rolüyle 403 dönmeli")
 
-        # Yanlış şifreyle giriş -> 401
+        # Gönüllü kendi oturum bilgisini /api/auth/me üzerinden görebilir -> 200
+        resp_vol_me = self.client.get("/api/auth/me", headers=vol_hdrs)
+        self.assertEqual(resp_vol_me.status_code, 200)
+        vol_user_payload = resp_vol_me.get_json()["user"]
+        self.assertEqual(vol_user_payload["role"], "volunteer")
+        self.assertNotIn("password_hash", vol_user_payload)
+
+        # Yanlış şifreyle giriş -> 401 (genel hata mesajı)
         resp_wrong_pw = self.client.post(
             "/api/auth/login",
             json={"email": self.admin_user.email, "password": "yanlis-sifre"},
         )
         self.assertEqual(resp_wrong_pw.status_code, 401)
+        self.assertEqual(resp_wrong_pw.get_json().get("error"), "E-posta veya şifre hatalı.")
 
-        # Gönüllü hesabıyla yönetici girişi -> 403
+        # Gönüllü hesabıyla giriş -> 200, ancak admin ucuna erişim -> 403
         resp_vol_login = self.client.post(
             "/api/auth/login",
             json={"email": self.regular_user.email, "password": "GonulluSifre123!"},
         )
-        self.assertEqual(resp_vol_login.status_code, 403)
+        self.assertEqual(resp_vol_login.status_code, 200)
+        vol_login_data = resp_vol_login.get_json()
+        self.assertEqual(vol_login_data["user"]["role"], "volunteer")
+        self.assertNotIn("password_hash", vol_login_data["user"])
+        resp_vol_del = self.client.delete(
+            f"/api/points/{self.point.id}",
+            headers=self._auth_header(vol_login_data["token"]),
+        )
+        self.assertEqual(resp_vol_del.status_code, 403)
 
         # Doğru yönetici girişi -> 200 ve anket kapatma + tamamlanmış ankete oy engeli (409)
         resp_ok_login = self.client.post(
@@ -466,6 +481,7 @@ class EdgeCaseTestSuite(unittest.TestCase):
             seed_admin,
             seed_feeding_points,
             seed_locations,
+            seed_treatment_polls,
             seed_vet_contacts,
         )
 
@@ -479,6 +495,7 @@ class EdgeCaseTestSuite(unittest.TestCase):
             locs1 = seed_locations()
             pts1 = seed_feeding_points()
             vets1 = seed_vet_contacts()
+            polls1 = seed_treatment_polls()
             db.session.commit()
 
             self.assertIsNotNone(admin1)
@@ -486,12 +503,14 @@ class EdgeCaseTestSuite(unittest.TestCase):
             self.assertGreater(locs1, 0)
             self.assertGreater(pts1, 0)
             self.assertGreater(vets1, 0)
+            self.assertGreater(polls1, 0)
 
             counts_first = (
                 User.query.count(),
                 Location.query.count(),
                 FeedingPoint.query.count(),
                 VetContact.query.count(),
+                TreatmentPoll.query.count(),
             )
 
             # İkinci çalışmada hiçbir kayıt çoğaltılmamalı
@@ -499,6 +518,7 @@ class EdgeCaseTestSuite(unittest.TestCase):
             locs2 = seed_locations()
             pts2 = seed_feeding_points()
             vets2 = seed_vet_contacts()
+            polls2 = seed_treatment_polls()
             db.session.commit()
 
             self.assertIsNotNone(admin2)
@@ -506,14 +526,199 @@ class EdgeCaseTestSuite(unittest.TestCase):
             self.assertEqual(locs2, 0)
             self.assertEqual(pts2, 0)
             self.assertEqual(vets2, 0)
+            self.assertEqual(polls2, 0)
 
             counts_second = (
                 User.query.count(),
                 Location.query.count(),
                 FeedingPoint.query.count(),
                 VetContact.query.count(),
+                TreatmentPoll.query.count(),
             )
             self.assertEqual(counts_first, counts_second)
+
+    # --- 11. Kayıt Güvenliği: Zayıf Parola Reddi (400) ve Tekil E-posta (409) ---
+    def test_register_weak_password_and_confirm_validation(self) -> None:
+        weak_cases = [
+            ("Kisa1A", "Kisa1A", "password"),  # < 8 karakter
+            ("kucukharf123", "kucukharf123", "password"),  # büyük harf yok
+            ("BUYUKHARF123", "BUYUKHARF123", "password"),  # küçük harf yok
+            ("RakamsizSifre", "RakamsizSifre", "password"),  # rakam yok
+            ("GucluSifre1", "FarkliSifre1", "password_confirm"),  # eşleşmiyor
+        ]
+
+        for idx, (pw, pw_confirm, expected_field) in enumerate(weak_cases):
+            limiter.reset()
+            resp = self.client.post(
+                "/api/auth/register",
+                json={
+                    "name": "Test Gönüllü",
+                    "email": f"zayif{idx}@test.patinokta.org",
+                    "password": pw,
+                    "password_confirm": pw_confirm,
+                },
+            )
+            self.assertEqual(resp.status_code, 400, f"Case {idx} 400 dönmeli")
+            self.assertEqual(resp.get_json().get("field"), expected_field)
+
+        # Kayıtlı e-posta ile tekrar kayıt -> 409
+        limiter.reset()
+        resp_dup = self.client.post(
+            "/api/auth/register",
+            json={
+                "name": "Tekrar Kayıt",
+                "email": self.regular_user.email.upper(),
+                "password": "GucluSifre123",
+                "password_confirm": "GucluSifre123",
+            },
+        )
+        self.assertEqual(resp_dup.status_code, 409)
+
+    # --- 12. Yetki Yükseltme Engeli (role="admin" yok sayılır) ve Oturum Akışı ---
+    def test_register_privilege_escalation_blocked_and_session_flow(self) -> None:
+        resp = self.client.post(
+            "/api/auth/register",
+            json={
+                "name": "<script>alert(1)</script>Yeni Gönüllü",
+                "email": "  YENI.GONULLU@test.patinokta.org  ",
+                "password": "GucluSifre123",
+                "password_confirm": "GucluSifre123",
+                "role": "admin",
+            },
+        )
+        self.assertEqual(resp.status_code, 201)
+        data = resp.get_json()
+        user_data = data["user"]
+        self.assertEqual(user_data["role"], "volunteer")
+        self.assertEqual(user_data["name"], "Yeni Gönüllü")
+        self.assertEqual(user_data["email"], "yeni.gonullu@test.patinokta.org")
+        self.assertNotIn("password_hash", user_data)
+
+        # Veritabanında da rolün kesinlikle volunteer olduğunu doğrula
+        saved_user = User.query.filter_by(email="yeni.gonullu@test.patinokta.org").first()
+        self.assertIsNotNone(saved_user)
+        assert saved_user is not None
+        self.assertEqual(saved_user.role, "volunteer")
+
+        vol_hdrs = self._auth_header(data["token"])
+
+        # Gönüllü admin ucuna erişemez -> 403
+        resp_admin_attempt = self.client.delete(
+            f"/api/polls/{self.poll.id}",
+            headers=vol_hdrs,
+        )
+        self.assertEqual(resp_admin_attempt.status_code, 403)
+
+        # Gönüllü /api/auth/me ve /api/auth/logout uçlarını kullanabilir -> 200
+        resp_me = self.client.get("/api/auth/me", headers=vol_hdrs)
+        self.assertEqual(resp_me.status_code, 200)
+        self.assertEqual(resp_me.get_json()["user"]["role"], "volunteer")
+
+        resp_logout = self.client.post("/api/auth/logout", headers=vol_hdrs)
+        self.assertEqual(resp_logout.status_code, 200)
+
+    # --- 13. Hatalı Girişte Genel Mesaj (401) ve Kayıt Hız Sınırı (429) ---
+    def test_login_generic_error_and_register_rate_limit(self) -> None:
+        resp_missing_email = self.client.post(
+            "/api/auth/login",
+            json={"email": "olmayan@test.patinokta.org", "password": "GucluSifre123"},
+        )
+        resp_wrong_pw = self.client.post(
+            "/api/auth/login",
+            json={"email": self.regular_user.email, "password": "YanlisSifre123"},
+        )
+        self.assertEqual(resp_missing_email.status_code, 401)
+        self.assertEqual(resp_wrong_pw.status_code, 401)
+        self.assertEqual(
+            resp_missing_email.get_json().get("error"),
+            "E-posta veya şifre hatalı.",
+        )
+        self.assertEqual(
+            resp_missing_email.get_json().get("error"),
+            resp_wrong_pw.get_json().get("error"),
+        )
+
+        # POST /api/auth/register hız sınırı: 5 per hour -> 6. istek 429
+        statuses = []
+        for idx in range(6):
+            resp_reg = self.client.post(
+                "/api/auth/register",
+                json={
+                    "name": f"Hız Gönüllü {idx}",
+                    "email": f"hiz{idx}@test.patinokta.org",
+                    "password": "GucluSifre123",
+                    "password_confirm": "GucluSifre123",
+                },
+            )
+            statuses.append(resp_reg.status_code)
+        self.assertEqual(statuses[:5], [201] * 5)
+        self.assertEqual(statuses[5], 429)
+
+    # --- 14. Tedavi Anketi Yeni İletişim / Klinik Alanları ve XSS Temizliği ---
+    def test_poll_contact_fields_validation_and_xss_sanitization(self) -> None:
+        # Geçersiz telefon biçimi -> 400
+        resp_bad_phone = self.client.post(
+            "/api/polls",
+            json={
+                "title": "Telefon Doğrulama Testi",
+                "city": "Bartın",
+                "district": "Merkez",
+                "animal_info": "Yaralı kedi için muayene ve ilaç desteği.",
+                "estimated_cost": 1500,
+                "contact_phone": "0532; DROP TABLE users;",
+            },
+        )
+        self.assertEqual(resp_bad_phone.status_code, 400)
+        self.assertEqual(resp_bad_phone.get_json().get("field"), "contact_phone")
+
+        # XSS içeren iletişim, klinik ve konum alanları temizlenerek kaydedilmeli -> 201
+        resp_create = self.client.post(
+            "/api/polls",
+            json={
+                "title": "<b>Klinik Teyitli</b> Tedavi Anketi",
+                "city": "Bartın",
+                "district": "Merkez",
+                "animal_info": "<script>alert('x')</script>Ön patisinde kırık var.",
+                "estimated_cost": 3000,
+                "contact_name": "<img src=x onerror=alert(1)>Elif Yılmaz",
+                "contact_phone": "0532 111 22 33",
+                "clinic_name": "<script>evil()</script>Pati Dostu Kliniği",
+                "clinic_phone": "0378 227 45 60",
+                "location_detail": "<i>Kemerköprü</i> Parkı girişi <script>x()</script>",
+            },
+        )
+        self.assertEqual(resp_create.status_code, 201)
+        poll_data = resp_create.get_json()["poll"]
+        self.assertEqual(poll_data["title"], "Klinik Teyitli Tedavi Anketi")
+        self.assertEqual(poll_data["contact_name"], "Elif Yılmaz")
+        self.assertEqual(poll_data["contact_phone"], "0532 111 22 33")
+        self.assertEqual(poll_data["clinic_name"], "Pati Dostu Kliniği")
+        self.assertEqual(poll_data["clinic_phone"], "0378 227 45 60")
+        self.assertEqual(poll_data["location_detail"], "Kemerköprü Parkı girişi")
+        self.assertNotIn("<script>", poll_data["clinic_name"])
+        self.assertNotIn("<script>", poll_data["location_detail"])
+
+        # Destek oyundaki contact_info alanında XSS temizliği
+        resp_vote = self.client.post(
+            f"/api/polls/{poll_data['id']}/vote",
+            json={
+                "volunteer_name": "Deniz Kaya",
+                "support_type": "veteriner_ulasim",
+                "pledge_amount": 0,
+                "contact_info": "<script>alert(1)</script><b>0535 999 88 77</b>",
+                "note": "Akşam 18:00 sonrası araçla götürebilirim.",
+            },
+        )
+        self.assertEqual(resp_vote.status_code, 201)
+        vote_data = resp_vote.get_json()["vote"]
+        self.assertEqual(vote_data["contact_info"], "0535 999 88 77")
+
+        # Detay ucunda hem poll iletişim alanları hem vote contact_info dönmeli
+        resp_detail = self.client.get(f"/api/polls/{poll_data['id']}")
+        self.assertEqual(resp_detail.status_code, 200)
+        detail = resp_detail.get_json()
+        self.assertEqual(detail["clinic_name"], "Pati Dostu Kliniği")
+        self.assertEqual(detail["votes"][0]["contact_info"], "0535 999 88 77")
 
 
 if __name__ == "__main__":

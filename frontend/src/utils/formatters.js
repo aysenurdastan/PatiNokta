@@ -185,6 +185,78 @@ export function toTelHref(phone) {
   return `tel:${hasLeadingPlus ? '+' : ''}${digits}`;
 }
 
+export function normalizeWhatsAppNumber(phone) {
+  if (typeof phone !== 'string') return '';
+  const trimmed = phone.trim();
+  if (!trimmed || !/^[0-9+\-() /]+$/.test(trimmed)) return '';
+  let digits = trimmed.replace(/\D/g, '');
+  if (!digits) return '';
+
+  if (digits.startsWith('00')) {
+    digits = digits.slice(2);
+  } else if (digits.length === 11 && digits.startsWith('0')) {
+    digits = `90${digits.slice(1)}`;
+  } else if (digits.length === 10 && digits.startsWith('5')) {
+    digits = `90${digits}`;
+  }
+
+  if (digits.length < 10 || digits.length > 15) {
+    return '';
+  }
+  return digits;
+}
+
+export function toWhatsAppHref(phone, message = '') {
+  const normalized = normalizeWhatsAppNumber(phone);
+  if (!normalized) return '';
+  const query = message ? `?text=${encodeURIComponent(message)}` : '';
+  return `https://wa.me/${normalized}${query}`;
+}
+
+export function buildPollAnnouncementText(poll, pageUrl = '') {
+  if (!poll) return '';
+  const lines = [
+    `🐾 PatiNokta Tedavi Destek Duyurusu`,
+    `📌 ${poll.title}`,
+    `📍 Bölge: ${poll.city} / ${poll.district}`,
+  ];
+
+  if (poll.location_detail) {
+    lines.push(`🗺️ Konum: ${poll.location_detail}`);
+  }
+  if (poll.animal_info) {
+    lines.push(`🩺 Durum: ${poll.animal_info}`);
+  }
+  if (poll.clinic_name || poll.clinic_phone) {
+    const clinicParts = [poll.clinic_name, poll.clinic_phone].filter(Boolean);
+    lines.push(`🏥 Veteriner Kliniği: ${clinicParts.join(' · ')}`);
+  }
+  if (poll.contact_name || poll.contact_phone) {
+    const contactParts = [poll.contact_name, poll.contact_phone].filter(Boolean);
+    lines.push(`👤 İletişim: ${contactParts.join(' · ')}`);
+  }
+
+  const estimated = Number(poll.estimated_cost ?? 0);
+  const remaining = Number(poll.remaining_amount ?? 0);
+  if (estimated > 0) {
+    lines.push(
+      `💛 Tahmini Masraf: ${formatCurrency(estimated)} (Kalan: ${formatCurrency(remaining)})`,
+    );
+  } else {
+    lines.push(`💛 Destek İhtiyacı: Veteriner ulaşımı, geçici yuva ve duyuru paylaşımı`);
+  }
+
+  lines.push(
+    `⚠️ Not: PatiNokta üzerinden ödeme alınmaz; maddi destek öncesi ilgili veteriner kliniğini arayarak teyit ediniz.`,
+  );
+
+  if (pageUrl) {
+    lines.push(`🔗 Detay ve Katılım: ${pageUrl}`);
+  }
+
+  return lines.join('\n');
+}
+
 export const SUPPORT_TYPE_META = {
   maddi_destek: {
     label: 'Maddi Destek Taahhüdü',

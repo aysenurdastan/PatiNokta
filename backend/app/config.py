@@ -1,5 +1,6 @@
 import os
 import secrets
+from datetime import timedelta
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -50,12 +51,18 @@ class Config:
 
     # Güvenli oturum çerezi ayarları
     SESSION_COOKIE_HTTPONLY = True
-    SESSION_COOKIE_SAMESITE = os.getenv("SESSION_COOKIE_SAMESITE", "Lax").strip() or "Lax"
+    _default_samesite = "None" if IS_PRODUCTION else "Lax"
+    SESSION_COOKIE_SAMESITE = (
+        os.getenv("SESSION_COOKIE_SAMESITE", _default_samesite).strip()
+        or _default_samesite
+    )
     SESSION_COOKIE_SECURE = True if IS_PRODUCTION else _env_bool("SESSION_COOKIE_SECURE", default=False)
     PREFERRED_URL_SCHEME = "https" if IS_PRODUCTION else "http"
 
     FEEDING_RESET_HOURS = int(os.getenv("FEEDING_RESET_HOURS", "12"))
     ADMIN_TOKEN_MAX_AGE = int(os.getenv("ADMIN_TOKEN_MAX_AGE", "86400"))
+    AUTH_TOKEN_MAX_AGE = int(os.getenv("AUTH_TOKEN_MAX_AGE", str(ADMIN_TOKEN_MAX_AGE)))
+    PERMANENT_SESSION_LIFETIME = timedelta(seconds=AUTH_TOKEN_MAX_AGE)
     MAX_CONTENT_LENGTH = 1 * 1024 * 1024  # 1 MB istek boyutu sınırı
 
     RATELIMIT_STORAGE_URI = os.getenv("RATELIMIT_STORAGE_URI", "memory://")

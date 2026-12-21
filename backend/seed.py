@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from datetime import timedelta
+from decimal import Decimal
 
 from app import create_app, db
 from app.data.turkiye_locations import iter_seed_locations
@@ -11,6 +12,8 @@ from app.models import (
     FeedingLog,
     FeedingPoint,
     Location,
+    PollVote,
+    TreatmentPoll,
     User,
     VetContact,
     utc_now,
@@ -309,6 +312,158 @@ def seed_vet_contacts() -> int:
     return inserted
 
 
+def seed_treatment_polls() -> int:
+    sample_polls = [
+        {
+            "title": "Kemerköprü'de Ön Patisi İncinen Sarman Kedi Tedavisi",
+            "city": "Bartın",
+            "district": "Merkez",
+            "animal_info": (
+                "Kemerköprü Irmak kenarında bulunan yaklaşık 1 yaşındaki sarman kedi "
+                "ön sağ patisine basamıyor. Röntgen, ağrı kesici ve pansuman tedavisi gerekiyor."
+            ),
+            "estimated_cost": Decimal("3200.00"),
+            "status": "aktif",
+            "contact_name": "Elif Yılmaz",
+            "contact_phone": "0532 410 74 01",
+            "clinic_name": "Bartın Pati Dostu Veteriner Kliniği",
+            "clinic_phone": "0378 227 45 60",
+            "location_detail": "Kemerköprü Mahallesi, tarihi köprü girişi çay bahçesi yanı.",
+            "sample_votes": [
+                {
+                    "volunteer_name": "Mert Kaya",
+                    "support_type": "maddi_destek",
+                    "pledge_amount": Decimal("750.00"),
+                    "note": "Klinikle teyitleşip röntgen masrafına katkı sağlayacağım.",
+                    "contact_info": "0535 210 11 22",
+                },
+                {
+                    "volunteer_name": "Selin Arslan",
+                    "support_type": "veteriner_ulasim",
+                    "pledge_amount": Decimal("0.00"),
+                    "note": "Hafta içi 17:30 sonrası aracımla kliniğe götürebilirim.",
+                    "contact_info": "0542 612 33 44",
+                },
+            ],
+        },
+        {
+            "title": "Kuğulu Park Çevresi Hasta Yavru Köpek İçin Acil Tedavi",
+            "city": "Ankara",
+            "district": "Çankaya",
+            "animal_info": (
+                "Yüksek ateş ve halsizlik belirtileri gösteren 4 aylık yavru köpek "
+                "serum ve antibiyotik tedavisi altında. İyileşme sonrası 1 haftalık geçici yuva aranıyor."
+            ),
+            "estimated_cost": Decimal("4800.00"),
+            "status": "aktif",
+            "contact_name": "Deniz Aksoy",
+            "contact_phone": "0533 890 06 12",
+            "clinic_name": "Çankaya Can Dostları Veteriner Kliniği",
+            "clinic_phone": "0312 426 88 90",
+            "location_detail": "Tunalı Hilmi Caddesi, Kuğulu Park üst kapı su çeşmesi yakını.",
+            "sample_votes": [
+                {
+                    "volunteer_name": "Burak Özkan",
+                    "support_type": "maddi_destek",
+                    "pledge_amount": Decimal("1200.00"),
+                    "note": "Klinik hesabına doğrudan destek olacağım.",
+                    "contact_info": None,
+                },
+                {
+                    "volunteer_name": "Ayşe Demir",
+                    "support_type": "gecici_yuva",
+                    "pledge_amount": Decimal("0.00"),
+                    "note": "Taburcu sonrası 10 gün evimde misafir edebilirim.",
+                    "contact_info": "0538 745 09 18",
+                },
+            ],
+        },
+        {
+            "title": "Moda Sahilinde Göz Enfeksiyonlu Tekir Kedi Bakımı",
+            "city": "İstanbul",
+            "district": "Kadıköy",
+            "animal_info": (
+                "Her iki gözünde ileri derecede enfeksiyon bulunan yavru tekir kedi "
+                "muayene edildi, damla ve klinik gözetim süreci sürüyor."
+            ),
+            "estimated_cost": Decimal("2400.00"),
+            "status": "aktif",
+            "contact_name": "Zeynep Demir",
+            "contact_phone": "0536 340 21 95",
+            "clinic_name": "Moda Sahil Veteriner Kliniği",
+            "clinic_phone": "0216 338 54 12",
+            "location_detail": "Moda Sahil Parkı çay bahçesi altı, belediye kedi evleri önü.",
+            "sample_votes": [
+                {
+                    "volunteer_name": "Caner Yıldız",
+                    "support_type": "maddi_destek",
+                    "pledge_amount": Decimal("600.00"),
+                    "note": "İlaç masraflarına destek taahhüdü.",
+                    "contact_info": None,
+                },
+            ],
+        },
+    ]
+
+    inserted = 0
+    for item in sample_polls:
+        existing = TreatmentPoll.query.filter_by(
+            title=item["title"],
+            city=item["city"],
+            district=item["district"],
+        ).first()
+        if existing is not None:
+            # Eski seed kaydı varsa eksik iletişim/klinik alanlarını veri çoğaltmadan tamamla
+            if not existing.contact_name and item["contact_name"]:
+                existing.contact_name = item["contact_name"]
+            if not existing.contact_phone and item["contact_phone"]:
+                existing.contact_phone = item["contact_phone"]
+            if not existing.clinic_name and item["clinic_name"]:
+                existing.clinic_name = item["clinic_name"]
+            if not existing.clinic_phone and item["clinic_phone"]:
+                existing.clinic_phone = item["clinic_phone"]
+            if not existing.location_detail and item["location_detail"]:
+                existing.location_detail = item["location_detail"]
+            continue
+
+        sample_votes = item["sample_votes"]
+        pledged_total = sum(
+            (v["pledge_amount"] for v in sample_votes),
+            Decimal("0.00"),
+        )
+        poll = TreatmentPoll(
+            title=item["title"],
+            city=item["city"],
+            district=item["district"],
+            animal_info=item["animal_info"],
+            estimated_cost=item["estimated_cost"],
+            pledged_amount=pledged_total,
+            status=item["status"],
+            contact_name=item["contact_name"],
+            contact_phone=item["contact_phone"],
+            clinic_name=item["clinic_name"],
+            clinic_phone=item["clinic_phone"],
+            location_detail=item["location_detail"],
+        )
+        db.session.add(poll)
+        db.session.flush()
+
+        for vote_data in sample_votes:
+            db.session.add(
+                PollVote(
+                    poll_id=poll.id,
+                    volunteer_name=vote_data["volunteer_name"],
+                    support_type=vote_data["support_type"],
+                    pledge_amount=vote_data["pledge_amount"],
+                    note=vote_data["note"],
+                    contact_info=vote_data["contact_info"],
+                )
+            )
+        inserted += 1
+
+    return inserted
+
+
 def run_seed() -> None:
     app = create_app()
     with app.app_context():
@@ -316,12 +471,14 @@ def run_seed() -> None:
         loc_added = seed_locations()
         points_added = seed_feeding_points()
         vets_added = seed_vet_contacts()
+        polls_added = seed_treatment_polls()
         db.session.commit()
 
         total_cities = db.session.query(Location.city).distinct().count()
         total_locations = Location.query.count()
         total_points = FeedingPoint.query.count()
         total_vets = VetContact.query.count()
+        total_polls = TreatmentPoll.query.count()
 
         print("=== PatiNokta Seed Tamamlandı ===")
         if admin is not None:
@@ -333,6 +490,7 @@ def run_seed() -> None:
         print(f"Konumlar: +{loc_added} yeni kayıt | Toplam {total_cities} il, {total_locations} mahalle/bölge")
         print(f"Besleme Noktaları: +{points_added} yeni kayıt | Toplam {total_points} nokta")
         print(f"Belediye Veterinerleri: +{vets_added} yeni kayıt | Toplam {total_vets} kayıt")
+        print(f"Tedavi Destek Anketleri: +{polls_added} yeni kayıt | Toplam {total_polls} anket")
 
 
 if __name__ == "__main__":

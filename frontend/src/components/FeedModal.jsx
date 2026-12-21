@@ -25,7 +25,13 @@ const FOOD_OPTIONS = [
   { value: 'Mama + Su', label: 'Mama + Su', icon: Utensils },
 ];
 
-export default function FeedModal({ isOpen, onClose, point, onSuccess }) {
+export default function FeedModal({
+  isOpen,
+  onClose,
+  point,
+  defaultVolunteerName = '',
+  onSuccess,
+}) {
   const formId = useId();
 
   const [volunteerName, setVolunteerName] = useState('');
@@ -37,13 +43,13 @@ export default function FeedModal({ isOpen, onClose, point, onSuccess }) {
 
   useEffect(() => {
     if (!isOpen) return;
-    setVolunteerName('');
+    setVolunteerName(defaultVolunteerName || '');
     setFoodType('Kuru Mama');
     setNote('');
     setErrors({});
     setSubmitError('');
     setIsSubmitting(false);
-  }, [isOpen, point?.id]);
+  }, [isOpen, point?.id, defaultVolunteerName]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();

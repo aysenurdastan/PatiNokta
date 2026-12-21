@@ -30,7 +30,7 @@ class User(db.Model):
     name = db.Column(db.String(100), nullable=False)
     email = db.Column(db.String(120), unique=True, nullable=False, index=True)
     password_hash = db.Column(db.String(255), nullable=False)
-    role = db.Column(db.String(30), nullable=False, default="admin")
+    role = db.Column(db.String(30), nullable=False, default="volunteer")
     created_at = db.Column(db.DateTime, nullable=False, default=utc_now)
 
     def set_password(self, password: str) -> None:
@@ -230,6 +230,11 @@ class TreatmentPoll(db.Model):
     estimated_cost = db.Column(db.Numeric(10, 2), nullable=False, default=0)
     pledged_amount = db.Column(db.Numeric(10, 2), nullable=False, default=0)
     status = db.Column(db.String(20), nullable=False, default="aktif", index=True)
+    contact_name = db.Column(db.String(100), nullable=True)
+    contact_phone = db.Column(db.String(30), nullable=True)
+    clinic_name = db.Column(db.String(150), nullable=True)
+    clinic_phone = db.Column(db.String(30), nullable=True)
+    location_detail = db.Column(db.String(300), nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utc_now, index=True)
 
     votes = db.relationship(
@@ -249,6 +254,11 @@ class TreatmentPoll(db.Model):
             "estimated_cost": _to_float(self.estimated_cost),
             "pledged_amount": _to_float(self.pledged_amount),
             "status": self.status,
+            "contact_name": self.contact_name,
+            "contact_phone": self.contact_phone,
+            "clinic_name": self.clinic_name,
+            "clinic_phone": self.clinic_phone,
+            "location_detail": self.location_detail,
             "created_at": _iso_utc(self.created_at),
         }
 
@@ -267,6 +277,7 @@ class PollVote(db.Model):
     support_type = db.Column(db.String(40), nullable=False)
     pledge_amount = db.Column(db.Numeric(10, 2), nullable=False, default=0)
     note = db.Column(db.Text, nullable=True)
+    contact_info = db.Column(db.String(150), nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utc_now)
 
     poll = db.relationship("TreatmentPoll", back_populates="votes")
@@ -279,6 +290,7 @@ class PollVote(db.Model):
             "support_type": self.support_type,
             "pledge_amount": _to_float(self.pledge_amount),
             "note": self.note,
+            "contact_info": self.contact_info,
             "created_at": _iso_utc(self.created_at),
         }
 

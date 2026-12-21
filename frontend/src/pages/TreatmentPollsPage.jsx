@@ -2,23 +2,30 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Banknote,
+  Building2,
   Car,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
+  Copy,
   Filter,
   HeartHandshake,
   Home,
   Loader2,
   MapPin,
+  MessageCircle,
+  Navigation,
+  Phone,
   Plus,
   RefreshCw,
   RotateCcw,
   Search,
   Share2,
+  ShieldAlert,
   ShieldCheck,
   Trash2,
+  User,
   Users,
   X,
 } from 'lucide-react';
@@ -38,10 +45,13 @@ import {
   updatePollStatus,
 } from '../services/api';
 import {
+  buildPollAnnouncementText,
   formatCurrency,
   formatDateTime,
   formatRelativeTime,
   getSupportTypeMeta,
+  toTelHref,
+  toWhatsAppHref,
 } from '../utils/formatters';
 
 const POLLS_PER_PAGE = 9;
@@ -74,10 +84,12 @@ export default function TreatmentPollsPage({
   defaultCity = '',
   defaultDistrict = '',
   prefillPointTitle = '',
+  defaultVolunteerName = '',
   isAdmin = false,
   onShowToast,
   onStatsChanged,
   onPollSupported,
+  onNavigateToChat,
 }) {
   const [filters, setFilters] = useState(() =>
     getInitialFilters(defaultCity, defaultDistrict),
@@ -426,6 +438,38 @@ export default function TreatmentPollsPage({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
+  const handleCopyAnnouncement = useCallback(
+    async (poll) => {
+      const pageUrl =
+        typeof window !== 'undefined' ? window.location.href : '';
+      const text = buildPollAnnouncementText(poll, pageUrl);
+
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const textarea = document.createElement('textarea');
+          textarea.value = text;
+          textarea.setAttribute('readonly', '');
+          textarea.style.position = 'fixed';
+          textarea.style.left = '-9999px';
+          document.body.appendChild(textarea);
+          textarea.select();
+          document.execCommand('copy');
+          document.body.removeChild(textarea);
+        }
+        onShowToast?.('Duyuru metni kopyalandı', 'success', 'Kopyalandı');
+      } catch {
+        onShowToast?.(
+          'Duyuru metni kopyalanamadı. Tarayıcı izinlerini kontrol edin.',
+          'error',
+          'Kopyalama Hatası',
+        );
+      }
+    },
+    [onShowToast],
+  );
+
   const activeFilterCount = [
     filters.city,
     filters.district,
@@ -698,6 +742,23 @@ export default function TreatmentPollsPage({
                 const nonZeroSupports = Object.entries(supportCounts).filter(
                   ([, count]) => Number(count) > 0,
                 );
+                const clinicTelHref = toTelHref(poll.clinic_phone);
+                const contactTelHref = toTelHref(poll.contact_phone);
+                const whatsappContactHref = toWhatsAppHref(
+                  poll.contact_phone || '',
+                  `Merhaba, PatiNokta üzerindeki "${poll.title}" tedavi destek anketi hakkında iletişime geçiyorum.`,
+                );
+                const pageUrl =
+                  typeof window !== 'undefined' ? window.location.href : '';
+                const announcementText = buildPollAnnouncementText(poll, pageUrl);
+                const whatsappShareHref = `https://wa.me/?text=${encodeURIComponent(announcementText)}`;
+                const hasContactOrClinicInfo = Boolean(
+                  poll.clinic_name ||
+                    poll.clinic_phone ||
+                    poll.contact_name ||
+                    poll.contact_phone ||
+                    poll.location_detail,
+                );
 
                 return (
                   <article
@@ -764,6 +825,73 @@ export default function TreatmentPollsPage({
                             {isInfoExpanded ? 'Daha az göster' : 'Devamını oku'}
                           </button>
                         )}
+                      </div>
+
+                      {/* Klinik, Konum ve İletişim Detayları */}
+                      {hasContactOrClinicInfo && (
+                        <div className="mt-3.5 space-y-1.5 rounded-xl border border-sky-100 bg-[#F0F9FF]/70 p-3 text-xs text-slate-700">
+                          {(poll.clinic_name || poll.clinic_phone) && (
+                            <p className="flex items-start gap-2">
+                              <Building2
+                                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0284C7]"
+                                aria-hidden="true"
+                              />
+                              <span className="min-w-0">
+                                <strong className="font-bold text-slate-900">
+                                  Klinik:
+                                </strong>{' '}
+                                {[poll.clinic_name, poll.clinic_phone]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </span>
+                            </p>
+                          )}
+                          {(poll.contact_name || poll.contact_phone) && (
+                            <p className="flex items-start gap-2">
+                              <User
+                                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#15803D]"
+                                aria-hidden="true"
+                              />
+                              <span className="min-w-0">
+                                <strong className="font-bold text-slate-900">
+                                  İlan Sahibi:
+                                </strong>{' '}
+                                {[poll.contact_name, poll.contact_phone]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </span>
+                            </p>
+                          )}
+                          {poll.location_detail && (
+                            <p className="flex items-start gap-2">
+                              <Navigation
+                                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#D97706]"
+                                aria-hidden="true"
+                              />
+                              <span className="min-w-0">
+                                <strong className="font-bold text-slate-900">
+                                  Konum:
+                                </strong>{' '}
+                                {poll.location_detail}
+                              </span>
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Güvenlik ve Teyit Uyarısı Şeridi */}
+                      <div
+                        role="note"
+                        className="mt-3.5 flex items-start gap-2 rounded-xl border border-amber-200 bg-[#FFFBEB] px-3 py-2.5 text-[11px] font-medium leading-relaxed text-[#92400E]"
+                      >
+                        <ShieldAlert
+                          className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          PatiNokta üzerinden doğrudan ödeme alınmaz. Maddi destek
+                          öncesi ilgili veteriner kliniğini arayarak teyit ediniz.
+                        </span>
                       </div>
 
                       {/* İlerleme Çubuğu */}
@@ -877,6 +1005,76 @@ export default function TreatmentPollsPage({
                             <span>Tedavi Süreci Tamamlandı</span>
                           </div>
                         )}
+
+                        {/* Hızlı İletişim Butonları (Klinik / Gönüllü / WhatsApp) */}
+                        {(clinicTelHref || contactTelHref || whatsappContactHref) && (
+                          <div className="flex flex-wrap gap-2">
+                            {clinicTelHref && (
+                              <a
+                                href={clinicTelHref}
+                                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-sky-200 bg-[#F0F9FF] px-3 py-2 text-xs font-bold text-[#0284C7] transition-colors hover:bg-sky-100/80"
+                              >
+                                <Phone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                <span>Kliniği Ara</span>
+                              </a>
+                            )}
+                            {contactTelHref && (
+                              <a
+                                href={contactTelHref}
+                                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-50"
+                              >
+                                <Phone className="h-3.5 w-3.5 shrink-0 text-[#15803D]" aria-hidden="true" />
+                                <span>Gönüllüyü Ara</span>
+                              </a>
+                            )}
+                            {whatsappContactHref && (
+                              <a
+                                href={whatsappContactHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-green-200 bg-[#F0FDF4] px-3 py-2 text-xs font-bold text-[#15803D] transition-colors hover:bg-green-100/80"
+                              >
+                                <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                <span>WhatsApp ile Ulaş</span>
+                              </a>
+                            )}
+                          </div>
+                        )}
+
+                        {/* İl Sohbet Odasında Koordinasyon */}
+                        {onNavigateToChat && (
+                          <button
+                            type="button"
+                            onClick={() => onNavigateToChat(poll.city)}
+                            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-sky-200 bg-white px-3.5 py-2 text-xs font-bold text-[#0284C7] transition-colors hover:bg-[#F0F9FF]"
+                          >
+                            <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span className="truncate">
+                              {poll.city} Sohbet Odasında Koordine Ol
+                            </span>
+                          </button>
+                        )}
+
+                        {/* Duyuruyu Paylaş */}
+                        <div className="grid grid-cols-2 gap-2">
+                          <a
+                            href={whatsappShareHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-green-300 hover:bg-[#F0FDF4] hover:text-[#15803D]"
+                          >
+                            <Share2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span className="truncate">WhatsApp&apos;ta Paylaş</span>
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyAnnouncement(poll)}
+                            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100"
+                          >
+                            <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span className="truncate">Duyuru Metnini Kopyala</span>
+                          </button>
+                        </div>
 
                         {isAdmin && (
                           <div className="flex items-center gap-2">
@@ -1017,6 +1215,25 @@ export default function TreatmentPollsPage({
                                       )}
                                     </div>
 
+                                    {vote.contact_info && (
+                                      <p className="mt-2 flex items-center gap-1.5 text-[11px] font-semibold text-[#0284C7]">
+                                        <Phone
+                                          className="h-3 w-3 shrink-0"
+                                          aria-hidden="true"
+                                        />
+                                        {toTelHref(vote.contact_info) ? (
+                                          <a
+                                            href={toTelHref(vote.contact_info)}
+                                            className="hover:underline"
+                                          >
+                                            İletişim: {vote.contact_info}
+                                          </a>
+                                        ) : (
+                                          <span>İletişim: {vote.contact_info}</span>
+                                        )}
+                                      </p>
+                                    )}
+
                                     {vote.note && (
                                       <p className="mt-2 whitespace-pre-line leading-relaxed text-slate-600">
                                         {vote.note}
@@ -1054,6 +1271,7 @@ export default function TreatmentPollsPage({
         defaultCity={filters.city || defaultCity}
         defaultDistrict={filters.district || defaultDistrict}
         defaultTitle={prefillPointTitle}
+        defaultContactName={defaultVolunteerName}
         onSuccess={handlePollCreated}
       />
 
@@ -1062,6 +1280,7 @@ export default function TreatmentPollsPage({
         isOpen={Boolean(voteTargetPoll)}
         onClose={() => setVoteTargetPoll(null)}
         poll={voteTargetPoll}
+        defaultVolunteerName={defaultVolunteerName}
         onSuccess={handlePollVoted}
       />
 

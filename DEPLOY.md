@@ -30,7 +30,7 @@ Depo kökünde hazır bulunan [`render.yaml`](render.yaml) dosyası hem `patinok
    - `ADMIN_PASSWORD`: Güçlü bir yönetici parolası (en az 12 karakter, harf/rakam/sembol içeren).
 4. **Apply** butonuna tıklayın.
    - Render önce PostgreSQL veritabanını oluşturur, ardından `pip install -r requirements.txt` ile bağımlılıkları kurar.
-   - Başlangıç komutu (`flask db upgrade && python seed.py && gunicorn "app:create_app()" ...`) tüm 9 veritabanı tablosunu ve başlangıç verilerini (idempotent olarak, tekrar çalışsa da çoğaltmadan) otomatik oluşturur ve uygulamayı başlatır.
+   - Başlangıç komutu (`flask db upgrade && python seed.py && gunicorn "app:create_app()" ...`) tüm 10 veritabanı tablosunu ve başlangıç verilerini (idempotent olarak, tekrar çalışsa da çoğaltmadan) otomatik oluşturur ve uygulamayı başlatır.
 5. Kurulum tamamlandığında backend HTTPS adresinizi not alın (ör. `https://patinokta-backend.onrender.com`).
 
 ### Seçenek B: Neon PostgreSQL + Render Manuel Kurulum

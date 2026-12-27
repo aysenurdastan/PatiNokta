@@ -100,11 +100,31 @@ export function extractErrorMessage(error) {
 const api = axios.create({
   baseURL: API_BASE_URL,
   timeout: 45000,
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
     Accept: 'application/json',
   },
 });
+
+/**
+ * Sunucudan dönen görsel yolunu (/api/uploads/...) veya harici HTTPS URL'sini tam adrese çözer.
+ */
+export function resolveMediaUrl(imageUrl) {
+  if (!imageUrl || typeof imageUrl !== 'string') return '';
+  const trimmed = imageUrl.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+  if (/^\/api\/uploads\/poll_[0-9a-f]{32}\.(?:jpg|jpeg|png|webp)$/i.test(trimmed)) {
+    return `${API_BASE_URL}${trimmed.slice(4)}`;
+  }
+  if (/^\/images\/[a-zA-Z0-9_\-/]+\.(?:jpg|jpeg|png|webp|svg)$/i.test(trimmed)) {
+    return trimmed;
+  }
+  return '';
+}
 
 api.interceptors.request.use(
   (config) => {
@@ -265,7 +285,24 @@ export async function fetchPollDetail(pollId, signal) {
 }
 
 export async function createPoll(payload) {
-  const { data } = await api.post('/polls', payload);
+  const isFormData =
+    typeof FormData !== 'undefined' && payload instanceof FormData;
+  const { data } = await api.post(
+    '/polls',
+    payload,
+    isFormData
+      ? { headers: { 'Content-Type': 'multipart/form-data' } }
+      : undefined,
+  );
+  return data;
+}
+
+export async function uploadPollImage(file) {
+  const formData = new FormData();
+  formData.append('image', file);
+  const { data } = await api.post('/polls/upload', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
   return data;
 }
 
@@ -300,6 +337,24 @@ export async function createVet(payload) {
 
 export async function deleteVet(vetId) {
   const { data } = await api.delete(`/vets/${vetId}`);
+  return data;
+}
+
+// --- Yaban Hayatı & Kuş Doğrudan Acil İhbar Hatları ---
+export async function fetchWildlifeEmergencies(params = {}, signal) {
+  const { data } = await api.get('/emergency/wildlife', {
+    params: cleanParams(params),
+    signal,
+  });
+  return data;
+}
+
+// --- Genişletilmiş Bakım & Beslenme Rehberi ---
+export async function fetchCareGuides(params = {}, signal) {
+  const { data } = await api.get('/care/guides', {
+    params: cleanParams(params),
+    signal,
+  });
   return data;
 }
 

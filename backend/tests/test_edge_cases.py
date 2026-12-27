@@ -12,7 +12,10 @@ Kapsanan senaryolar:
 
 from __future__ import annotations
 
+import io
+import shutil
 import sys
+import tempfile
 import unittest
 from datetime import timedelta
 from decimal import Decimal
@@ -32,6 +35,7 @@ from app.models import (  # noqa: E402
     User,
     VetContact,
     VolunteerNote,
+    WildlifeEmergency,
     utc_now,
 )
 from app.routes.auth import generate_admin_token  # noqa: E402
@@ -53,7 +57,12 @@ class EdgeCaseTestSuite(unittest.TestCase):
     """PatiNokta backend uç durum ve güvenlik doğrulama testleri."""
 
     def setUp(self) -> None:
-        self.app = create_app(TestConfig)
+        self.temp_upload_dir = tempfile.mkdtemp(prefix="patinokta_test_uploads_")
+
+        class LocalTestConfig(TestConfig):
+            UPLOAD_FOLDER = self.temp_upload_dir
+
+        self.app = create_app(LocalTestConfig)
         self.ctx = self.app.app_context()
         self.ctx.push()
         db.create_all()
@@ -136,6 +145,7 @@ class EdgeCaseTestSuite(unittest.TestCase):
         db.session.remove()
         db.drop_all()
         self.ctx.pop()
+        shutil.rmtree(self.temp_upload_dir, ignore_errors=True)
 
     def _auth_header(self, token: str) -> dict[str, str]:
         return {"Authorization": f"Bearer {token}"}
@@ -483,6 +493,7 @@ class EdgeCaseTestSuite(unittest.TestCase):
             seed_locations,
             seed_treatment_polls,
             seed_vet_contacts,
+            seed_wildlife_emergencies,
         )
 
         env_vars = {
@@ -495,6 +506,7 @@ class EdgeCaseTestSuite(unittest.TestCase):
             locs1 = seed_locations()
             pts1 = seed_feeding_points()
             vets1 = seed_vet_contacts()
+            wild1 = seed_wildlife_emergencies()
             polls1 = seed_treatment_polls()
             db.session.commit()
 
@@ -503,6 +515,7 @@ class EdgeCaseTestSuite(unittest.TestCase):
             self.assertGreater(locs1, 0)
             self.assertGreater(pts1, 0)
             self.assertGreater(vets1, 0)
+            self.assertGreater(wild1, 0)
             self.assertGreater(polls1, 0)
 
             counts_first = (
@@ -510,6 +523,7 @@ class EdgeCaseTestSuite(unittest.TestCase):
                 Location.query.count(),
                 FeedingPoint.query.count(),
                 VetContact.query.count(),
+                WildlifeEmergency.query.count(),
                 TreatmentPoll.query.count(),
             )
 
@@ -518,6 +532,7 @@ class EdgeCaseTestSuite(unittest.TestCase):
             locs2 = seed_locations()
             pts2 = seed_feeding_points()
             vets2 = seed_vet_contacts()
+            wild2 = seed_wildlife_emergencies()
             polls2 = seed_treatment_polls()
             db.session.commit()
 
@@ -526,6 +541,7 @@ class EdgeCaseTestSuite(unittest.TestCase):
             self.assertEqual(locs2, 0)
             self.assertEqual(pts2, 0)
             self.assertEqual(vets2, 0)
+            self.assertEqual(wild2, 0)
             self.assertEqual(polls2, 0)
 
             counts_second = (
@@ -533,6 +549,7 @@ class EdgeCaseTestSuite(unittest.TestCase):
                 Location.query.count(),
                 FeedingPoint.query.count(),
                 VetContact.query.count(),
+                WildlifeEmergency.query.count(),
                 TreatmentPoll.query.count(),
             )
             self.assertEqual(counts_first, counts_second)
@@ -719,6 +736,171 @@ class EdgeCaseTestSuite(unittest.TestCase):
         detail = resp_detail.get_json()
         self.assertEqual(detail["clinic_name"], "Pati Dostu Kliniği")
         self.assertEqual(detail["votes"][0]["contact_info"], "0535 999 88 77")
+
+    # --- 15. Doğrudan Yaban Hayatı İhbar Hatları (/api/emergency/wildlife) ---
+    def test_wildlife_emergency_endpoint(self) -> None:
+        # Tablo boşken bile yerleşik doğrudan hatlar (DKMP, Yaban Kurtarma, Kuş Acil) dönmeli
+        resp_fallback = self.client.get("/api/emergency/wildlife")
+        self.assertEqual(resp_fallback.status_code, 200)
+        fallback_data = resp_fallback.get_json()
+        self.assertGreaterEqual(len(fallback_data["items"]), 3)
+        for item in fallback_data["items"]:
+            self.assertIn("organization_name", item)
+            self.assertIn("phone_number", item)
+            self.assertIn("description", item)
+            self.assertIn("category", item)
+            self.assertTrue(item["is_direct_line"])
+
+        # Veritabanına seed edildiğinde veritabanı kayıtlarını kategori filtresiyle döndürmeli
+        from seed import seed_wildlife_emergencies
+
+        added = seed_wildlife_emergencies()
+        db.session.commit()
+        self.assertEqual(added, 3)
+
+        resp_dkmp = self.client.get("/api/emergency/wildlife?category=dkmp")
+        self.assertEqual(resp_dkmp.status_code, 200)
+        dkmp_items = resp_dkmp.get_json()["items"]
+        self.assertEqual(len(dkmp_items), 1)
+        self.assertEqual(dkmp_items[0]["category"], "dkmp")
+        self.assertTrue(dkmp_items[0]["is_direct_line"])
+
+        # Geçersiz kategori -> 400
+        resp_bad_cat = self.client.get("/api/emergency/wildlife?category=gecersiz")
+        self.assertEqual(resp_bad_cat.status_code, 400)
+
+    # --- 16. Fotoğraflı Tedavi İlanı, Tür Doğrulaması ve Görsel Güvenliği ---
+    def test_poll_species_image_upload_and_xss_url_guard(self) -> None:
+        # Geçersiz hayvan türü -> 400
+        resp_bad_type = self.client.post(
+            "/api/polls",
+            json={
+                "title": "Tür Doğrulama Testi",
+                "city": "Bartın",
+                "district": "Merkez",
+                "animal_type": "ejderha",
+                "animal_info": "Geçersiz hayvan türü testi.",
+                "estimated_cost": 500,
+            },
+        )
+        self.assertEqual(resp_bad_type.status_code, 400)
+        self.assertEqual(resp_bad_type.get_json().get("field"), "animal_type")
+
+        # Zararlı javascript: image_url protokolü -> 400
+        resp_xss_img = self.client.post(
+            "/api/polls",
+            json={
+                "title": "Zararlı Görsel URL Testi",
+                "city": "Bartın",
+                "district": "Merkez",
+                "animal_type": "kus_karga",
+                "image_url": "javascript:alert(document.cookie)",
+                "animal_info": "Kanadı yaralı karga için test kaydı.",
+                "estimated_cost": 1000,
+            },
+        )
+        self.assertEqual(resp_xss_img.status_code, 400)
+        self.assertEqual(resp_xss_img.get_json().get("field"), "image_url")
+
+        # Sahte uzantılı script dosyası yükleme girişimi (.jpg uzantılı HTML) -> 400
+        fake_jpg = (io.BytesIO(b"<script>alert('xss')</script>"), "zararli.jpg")
+        resp_fake_upload = self.client.post(
+            "/api/polls/upload",
+            data={"image": fake_jpg},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(resp_fake_upload.status_code, 400)
+        self.assertEqual(resp_fake_upload.get_json().get("field"), "image")
+
+        # İzin verilmeyen uzantı (.html) -> 400
+        bad_ext = (io.BytesIO(b"<html></html>"), "sayfa.html")
+        resp_bad_ext = self.client.post(
+            "/api/polls/upload",
+            data={"image": bad_ext},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(resp_bad_ext.status_code, 400)
+
+        # Geçerli 1x1 PNG dosyası ile multipart fotoğraflı yaralı karga ilanı oluşturma -> 201
+        valid_png_bytes = (
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+            b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0"
+            b"\x00\x00\x03\x01\x01\x00\xc9\xfe\x92\xef\x00\x00\x00\x00IEND\xaeB`\x82"
+        )
+        resp_multipart = self.client.post(
+            "/api/polls",
+            data={
+                "title": "<b>Kanadı İncinen Karga</b> Tedavisi",
+                "city": "Bartın",
+                "district": "Merkez",
+                "animal_type": "kus_karga",
+                "animal_info": "Sol kanadında incinme olan yavru karga kliniğe alındı.",
+                "estimated_cost": "1750",
+                "clinic_name": "Kanatlı Dostu Kliniği",
+                "clinic_phone": "0378 227 11 22",
+                "image": (io.BytesIO(valid_png_bytes), "../../tehlikeli_ad.png"),
+            },
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(resp_multipart.status_code, 201)
+        created_poll = resp_multipart.get_json()["poll"]
+        self.assertEqual(created_poll["title"], "Kanadı İncinen Karga Tedavisi")
+        self.assertEqual(created_poll["animal_type"], "kus_karga")
+        self.assertTrue(created_poll["is_wildlife"])
+        self.assertTrue(created_poll["clinic_verified"])
+        self.assertTrue(created_poll["image_url"].startswith("/api/uploads/poll_"))
+        self.assertTrue(created_poll["image_url"].endswith(".png"))
+
+        # Yüklenen güvenli görsel sunulabilmeli (200) ve path traversal reddedilmeli (404)
+        resp_img = self.client.get(created_poll["image_url"])
+        self.assertEqual(resp_img.status_code, 200)
+        self.assertEqual(resp_img.headers.get("Cross-Origin-Resource-Policy"), "cross-origin")
+        resp_img.close()
+
+        resp_traversal = self.client.get("/api/uploads/..%2Fconfig.py")
+        self.assertEqual(resp_traversal.status_code, 404)
+
+        # Tür bazlı filtreleme (?animal_type=kus_karga) çalışmalı
+        resp_filtered = self.client.get("/api/polls?animal_type=kus_karga")
+        self.assertEqual(resp_filtered.status_code, 200)
+        self.assertEqual(resp_filtered.get_json()["pagination"]["total"], 1)
+
+    # --- 17. Genişletilmiş Bakım Rehberi (/api/care/guides) ---
+    def test_care_guides_species_endpoint(self) -> None:
+        resp_all = self.client.get("/api/care/guides")
+        self.assertEqual(resp_all.status_code, 200)
+        data = resp_all.get_json()
+        species_ids = {cat["id"] for cat in data["categories"]}
+        self.assertEqual(
+            species_ids,
+            {"kedi", "kopek", "kus_karga", "kirpi", "kaplumbaga"},
+        )
+        self.assertGreater(len(data["food_items"]), 10)
+
+        resp_kirpi = self.client.get("/api/care/guides?species=kirpi&safety=forbidden")
+        self.assertEqual(resp_kirpi.status_code, 200)
+        kirpi_data = resp_kirpi.get_json()
+        self.assertEqual(len(kirpi_data["categories"]), 1)
+        self.assertEqual(kirpi_data["categories"][0]["id"], "kirpi")
+        self.assertTrue(
+            all(
+                item["safety"] == "forbidden" and "kirpi" in item["animals"]
+                for item in kirpi_data["food_items"]
+            )
+        )
+
+    # --- 18. Giriş Brute-Force Koruması (10/dk -> 429) ---
+    def test_login_brute_force_rate_limit(self) -> None:
+        limiter.reset()
+        statuses = []
+        for _ in range(11):
+            resp = self.client.post(
+                "/api/auth/login",
+                json={"email": self.regular_user.email, "password": "YanlisSifre123"},
+            )
+            statuses.append(resp.status_code)
+        self.assertEqual(statuses[:10], [401] * 10)
+        self.assertEqual(statuses[10], 429)
 
 
 if __name__ == "__main__":

@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 from sqlalchemy import case, func, or_
 from sqlalchemy.orm import joinedload
 
@@ -15,18 +16,23 @@ from app.errors import ConflictError, NotFoundError
 from app.models import PollVote, TreatmentPoll
 from app.routes.auth import require_admin
 from app.validators import (
+    ALLOWED_POLL_ANIMAL_TYPES,
     ALLOWED_POLL_STATUSES,
     ALLOWED_SUPPORT_TYPES,
     POLL_STATUS_ALIASES,
+    WILDLIFE_ANIMAL_TYPES,
     ValidationError,
     escape_like,
     parse_pagination,
     require_json_body,
     sanitize_text,
+    validate_bool,
     validate_choice,
     validate_decimal,
+    validate_image_url,
     validate_phone,
     validate_text,
+    validate_uploaded_image,
 )
 
 polls_bp = Blueprint("polls", __name__, url_prefix="/api/polls")
@@ -155,6 +161,19 @@ def list_polls():
         max_length=80,
     )
     status = _normalize_poll_status(request.args.get("status"), required=False)
+    animal_type = validate_choice(
+        request.args.get("animal_type"),
+        "Hayvan türü",
+        ALLOWED_POLL_ANIMAL_TYPES,
+        field="animal_type",
+        required=False,
+    )
+    raw_is_wildlife = request.args.get("is_wildlife")
+    is_wildlife = (
+        validate_bool(raw_is_wildlife, "Yaban hayatı filtresi", field="is_wildlife")
+        if raw_is_wildlife is not None and str(raw_is_wildlife).strip() != ""
+        else None
+    )
     search_q = validate_text(
         request.args.get("q"),
         "Arama metni",
@@ -173,6 +192,10 @@ def list_polls():
         query = query.filter(
             TreatmentPoll.district.ilike(escape_like(district), escape="\\")
         )
+    if animal_type:
+        query = query.filter(TreatmentPoll.animal_type == animal_type)
+    if is_wildlife is not None:
+        query = query.filter(TreatmentPoll.is_wildlife.is_(is_wildlife))
     if status == "aktif":
         query = query.filter(TreatmentPoll.status.in_(_ACTIVE_DB_STATUSES))
     elif status == "tamamlandi":
@@ -257,10 +280,50 @@ def get_poll_detail(poll_id: int):
     return jsonify(data), 200
 
 
+def _save_uploaded_poll_image(file_storage: Any) -> str:
+    """Doğrulanmış görseli güvenli dosya adıyla UPLOAD_FOLDER dizinine kaydeder."""
+    max_bytes = int(current_app.config.get("MAX_IMAGE_UPLOAD_BYTES", 4 * 1024 * 1024))
+    safe_filename, content = validate_uploaded_image(
+        file_storage,
+        field="image",
+        max_bytes=max_bytes,
+    )
+    upload_dir = Path(current_app.config["UPLOAD_FOLDER"])
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    target_path = upload_dir / safe_filename
+    target_path.write_bytes(content)
+    return f"/api/uploads/{safe_filename}"
+
+
+@polls_bp.post("/upload")
+@limiter.limit("15 per minute")
+def upload_poll_image():
+    uploaded_file = request.files.get("image") or request.files.get("file")
+    image_url = _save_uploaded_poll_image(uploaded_file)
+    return (
+        jsonify(
+            {
+                "message": "İlan fotoğrafı başarıyla yüklendi.",
+                "image_url": image_url,
+            }
+        ),
+        201,
+    )
+
+
 @polls_bp.post("")
 @limiter.limit("10 per minute")
 def create_poll():
-    data = require_json_body(request)
+    content_type = (request.content_type or "").lower()
+    uploaded_image_url: str | None = None
+
+    if content_type.startswith("multipart/form-data"):
+        data: dict[str, Any] = {key: val for key, val in request.form.items()}
+        uploaded_file = request.files.get("image") or request.files.get("file")
+        if uploaded_file is not None and getattr(uploaded_file, "filename", ""):
+            uploaded_image_url = _save_uploaded_poll_image(uploaded_file)
+    else:
+        data = require_json_body(request)
 
     title = validate_text(
         data.get("title"),
@@ -286,6 +349,14 @@ def create_poll():
         min_length=2,
         max_length=80,
     )
+    animal_type = validate_choice(
+        data.get("animal_type"),
+        "Hayvan türü",
+        ALLOWED_POLL_ANIMAL_TYPES,
+        field="animal_type",
+        required=False,
+        default="kedi",
+    )
     animal_info = validate_text(
         data.get("animal_info"),
         "Hayvan ve durum bilgisi",
@@ -302,6 +373,10 @@ def create_poll():
         required=True,
         min_value=Decimal("0.00"),
         max_value=Decimal("99999999.99"),
+    )
+    image_url = uploaded_image_url or validate_image_url(
+        data.get("image_url"),
+        field="image_url",
     )
     contact_name = validate_text(
         data.get("contact_name"),
@@ -344,6 +419,20 @@ def create_poll():
 
     assert title is not None and raw_city is not None
     assert district is not None and animal_info is not None
+    assert animal_type is not None
+
+    is_wildlife = validate_bool(
+        data.get("is_wildlife"),
+        "Yaban hayatı durumu",
+        field="is_wildlife",
+        default=(animal_type in WILDLIFE_ANIMAL_TYPES),
+    )
+    clinic_verified = validate_bool(
+        data.get("clinic_verified"),
+        "Klinik teyit durumu",
+        field="clinic_verified",
+        default=True,
+    )
 
     canonical_city = find_canonical_city(raw_city)
     if canonical_city is None:
@@ -353,6 +442,10 @@ def create_poll():
         title=title,
         city=canonical_city,
         district=district,
+        animal_type=animal_type,
+        image_url=image_url,
+        is_wildlife=is_wildlife,
+        clinic_verified=clinic_verified,
         animal_info=animal_info,
         estimated_cost=estimated_cost,
         pledged_amount=Decimal("0.00"),
@@ -541,8 +634,20 @@ def delete_poll(poll_id: int):
     if poll is None:
         raise NotFoundError("Silinecek tedavi anketi bulunamadı.")
 
+    old_image_url = poll.image_url or ""
     db.session.delete(poll)
     db.session.commit()
+
+    # Yerel yüklenmiş görsel varsa yetim dosya kalmaması için güvenli şekilde temizle
+    if old_image_url.startswith("/api/uploads/poll_"):
+        filename = old_image_url.rsplit("/", 1)[-1]
+        upload_dir = Path(current_app.config["UPLOAD_FOLDER"]).resolve()
+        candidate = (upload_dir / filename).resolve()
+        if candidate.parent == upload_dir and candidate.is_file():
+            try:
+                candidate.unlink()
+            except OSError:
+                pass
 
     return (
         jsonify(

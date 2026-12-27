@@ -111,7 +111,13 @@ def register_security_headers(app: Flask) -> None:
         )
         response.headers.setdefault("X-XSS-Protection", "0")
 
-        if request.path.startswith("/api/"):
+        if request.path.startswith("/api/uploads/"):
+            response.headers.setdefault(
+                "Content-Security-Policy",
+                "default-src 'none'; img-src 'self'; frame-ancestors 'none'",
+            )
+            response.headers.setdefault("Cross-Origin-Resource-Policy", "cross-origin")
+        elif request.path.startswith("/api/"):
             response.headers.setdefault(
                 "Content-Security-Policy",
                 "default-src 'none'; frame-ancestors 'none'",

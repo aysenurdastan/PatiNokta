@@ -63,7 +63,7 @@ export default function FilterBar({
             maxLength={100}
             onChange={(event) => onChangeFilter('q', event.target.value)}
             placeholder="Nokta adı, mahalle veya adres ara..."
-            className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-10 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#15803D] focus:bg-white focus:outline-none"
+            className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white pl-10 pr-10 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#15803D] focus:bg-white focus:outline-none"
           />
           {filters.q && (
             <button
@@ -91,7 +91,7 @@ export default function FilterBar({
             value={filters.city}
             disabled={loadingCities}
             onChange={(event) => onChangeFilter('city', event.target.value)}
-            className="min-h-[44px] w-full appearance-none rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-8 text-sm font-medium text-slate-800 transition-colors focus:border-[#15803D] focus:bg-white focus:outline-none disabled:cursor-wait disabled:opacity-60"
+            className="min-h-[44px] w-full appearance-none rounded-xl border border-slate-200 bg-white pl-10 pr-8 text-sm font-medium text-slate-900 transition-colors focus:border-[#15803D] focus:bg-white focus:outline-none disabled:cursor-wait disabled:opacity-60"
           >
             <option value="">
               {loadingCities ? 'İller yükleniyor...' : 'Tüm İller (81 İl)'}
@@ -114,7 +114,7 @@ export default function FilterBar({
             value={filters.district}
             disabled={!filters.city || loadingDistricts}
             onChange={(event) => onChangeFilter('district', event.target.value)}
-            className="min-h-[44px] w-full appearance-none rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 pr-8 text-sm font-medium text-slate-800 transition-colors focus:border-[#15803D] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+            className="min-h-[44px] w-full appearance-none rounded-xl border border-slate-200 bg-white px-3.5 pr-8 text-sm font-medium text-slate-900 transition-colors focus:border-[#15803D] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
           >
             <option value="">
               {!filters.city

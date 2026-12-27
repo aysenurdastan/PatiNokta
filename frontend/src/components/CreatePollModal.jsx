@@ -1,13 +1,23 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Bird,
   Building2,
+  Camera,
+  Cat,
+  Dog,
   HeartHandshake,
+  ImagePlus,
+  Link2,
   Loader2,
   MapPin,
   Navigation,
   Phone,
   Plus,
+  Sparkles,
+  Trash2,
+  Trees,
+  Turtle,
   User,
 } from 'lucide-react';
 import Modal from './Modal';
@@ -29,8 +39,20 @@ const MAX_CONTACT_NAME_LENGTH = 100;
 const MAX_CLINIC_NAME_LENGTH = 150;
 const MAX_PHONE_LENGTH = 30;
 const MAX_LOCATION_DETAIL_LENGTH = 300;
+const MAX_IMAGE_URL_LENGTH = 500;
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const ALLOWED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp'];
 const MAX_COST = 99999999.99;
 const PHONE_PATTERN = /^[0-9+\-() /]+$/;
+
+const ANIMAL_TYPE_OPTIONS = [
+  { value: 'kedi', label: 'Kedi', icon: Cat, wildlife: false },
+  { value: 'kopek', label: 'Köpek', icon: Dog, wildlife: false },
+  { value: 'kus_karga', label: 'Kuş & Karga', icon: Bird, wildlife: true },
+  { value: 'kirpi', label: 'Kirpi', icon: Sparkles, wildlife: true },
+  { value: 'kaplumbaga', label: 'Kaplumbağa', icon: Turtle, wildlife: true },
+  { value: 'diger_yaban', label: 'Diğer Yaban', icon: Trees, wildlife: true },
+];
 
 function createInitialForm(
   defaultCity = '',
@@ -42,6 +64,8 @@ function createInitialForm(
     title: defaultTitle || '',
     city: defaultCity || '',
     district: defaultDistrict || '',
+    animal_type: 'kedi',
+    image_url: '',
     animal_info: '',
     estimated_cost: '',
     contact_name: defaultContactName || '',
@@ -87,6 +111,7 @@ export default function CreatePollModal({
   onSuccess,
 }) {
   const formId = useId();
+  const fileInputRef = useRef(null);
   const [form, setForm] = useState(() =>
     createInitialForm(
       defaultCity,
@@ -95,12 +120,22 @@ export default function CreatePollModal({
       defaultContactName,
     ),
   );
+  const [imageFile, setImageFile] = useState(null);
+  const [filePreviewUrl, setFilePreviewUrl] = useState('');
   const [customDistrictMode, setCustomDistrictMode] = useState(false);
   const [districts, setDistricts] = useState([]);
   const [loadingDistricts, setLoadingDistricts] = useState(false);
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (filePreviewUrl) {
+        URL.revokeObjectURL(filePreviewUrl);
+      }
+    };
+  }, [filePreviewUrl]);
 
   useEffect(() => {
     if (isOpen) {
@@ -112,6 +147,11 @@ export default function CreatePollModal({
           defaultContactName,
         ),
       );
+      setImageFile(null);
+      setFilePreviewUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return '';
+      });
       setCustomDistrictMode(false);
       setErrors({});
       setSubmitError('');
@@ -193,6 +233,54 @@ export default function CreatePollModal({
     updateField('district', value);
   };
 
+  const handleFileChange = (event) => {
+    const selected = event.target.files?.[0];
+    if (!selected) return;
+
+    const ext = (selected.name.split('.').pop() || '').toLowerCase();
+    if (!ALLOWED_EXTENSIONS.includes(ext)) {
+      setErrors((prev) => ({
+        ...prev,
+        image: 'Yalnızca JPG, JPEG, PNG veya WEBP formatında fotoğraf yükleyebilirsiniz.',
+      }));
+      event.target.value = '';
+      return;
+    }
+
+    if (selected.size > MAX_IMAGE_BYTES) {
+      setErrors((prev) => ({
+        ...prev,
+        image: 'Fotoğraf boyutu en fazla 4 MB olabilir.',
+      }));
+      event.target.value = '';
+      return;
+    }
+
+    setImageFile(selected);
+    setFilePreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return URL.createObjectURL(selected);
+    });
+    setErrors((prev) => {
+      const next = { ...prev };
+      delete next.image;
+      delete next.image_url;
+      return next;
+    });
+    if (submitError) setSubmitError('');
+  };
+
+  const handleRemoveFile = () => {
+    setImageFile(null);
+    setFilePreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return '';
+    });
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (isSubmitting) return;
@@ -206,12 +294,13 @@ export default function CreatePollModal({
     const cleanClinicName = stripHtmlTags(form.clinic_name);
     const cleanClinicPhone = stripHtmlTags(form.clinic_phone);
     const cleanLocationDetail = stripHtmlTags(form.location_detail);
+    const cleanImageUrl = stripHtmlTags(form.image_url);
     const parsedCost = parseCostInput(form.estimated_cost);
 
     if (cleanTitle.length < MIN_TITLE_LENGTH) {
-      nextErrors.title = `Anket başlığı en az ${MIN_TITLE_LENGTH} karakter olmalıdır.`;
+      nextErrors.title = `İlan başlığı en az ${MIN_TITLE_LENGTH} karakter olmalıdır.`;
     } else if (cleanTitle.length > MAX_TITLE_LENGTH) {
-      nextErrors.title = `Anket başlığı en fazla ${MAX_TITLE_LENGTH} karakter olabilir.`;
+      nextErrors.title = `İlan başlığı en fazla ${MAX_TITLE_LENGTH} karakter olabilir.`;
     }
 
     if (!form.city) {
@@ -236,6 +325,14 @@ export default function CreatePollModal({
     } else if (Number.isNaN(parsedCost) || parsedCost < 0 || parsedCost > MAX_COST) {
       nextErrors.estimated_cost =
         'Geçerli bir tutar giriniz (0 veya pozitif, en fazla 2 ondalık basamak).';
+    }
+
+    if (!imageFile && cleanImageUrl) {
+      if (cleanImageUrl.length > MAX_IMAGE_URL_LENGTH) {
+        nextErrors.image_url = `Fotoğraf bağlantısı en fazla ${MAX_IMAGE_URL_LENGTH} karakter olabilir.`;
+      } else if (!/^https?:\/\/.+/i.test(cleanImageUrl)) {
+        nextErrors.image_url = 'Fotoğraf bağlantısı http:// veya https:// ile başlamalıdır.';
+      }
     }
 
     if (cleanContactName && cleanContactName.length < 2) {
@@ -275,21 +372,50 @@ export default function CreatePollModal({
     setIsSubmitting(true);
     setSubmitError('');
 
-    const payload = {
-      title: cleanTitle,
-      city: form.city,
-      district: cleanDistrict,
-      animal_info: cleanAnimalInfo,
-      estimated_cost: parsedCost,
-    };
-    if (cleanContactName) payload.contact_name = cleanContactName;
-    if (cleanContactPhone) payload.contact_phone = cleanContactPhone;
-    if (cleanClinicName) payload.clinic_name = cleanClinicName;
-    if (cleanClinicPhone) payload.clinic_phone = cleanClinicPhone;
-    if (cleanLocationDetail) payload.location_detail = cleanLocationDetail;
+    const selectedTypeMeta = ANIMAL_TYPE_OPTIONS.find(
+      (opt) => opt.value === form.animal_type,
+    );
+    const isWildlife = Boolean(selectedTypeMeta?.wildlife);
 
     try {
-      const response = await createPoll(payload);
+      let response;
+      if (imageFile) {
+        const formData = new FormData();
+        formData.append('title', cleanTitle);
+        formData.append('city', form.city);
+        formData.append('district', cleanDistrict);
+        formData.append('animal_type', form.animal_type);
+        formData.append('is_wildlife', String(isWildlife));
+        formData.append('clinic_verified', 'true');
+        formData.append('animal_info', cleanAnimalInfo);
+        formData.append('estimated_cost', String(parsedCost));
+        formData.append('image', imageFile);
+        if (cleanContactName) formData.append('contact_name', cleanContactName);
+        if (cleanContactPhone) formData.append('contact_phone', cleanContactPhone);
+        if (cleanClinicName) formData.append('clinic_name', cleanClinicName);
+        if (cleanClinicPhone) formData.append('clinic_phone', cleanClinicPhone);
+        if (cleanLocationDetail) formData.append('location_detail', cleanLocationDetail);
+        response = await createPoll(formData);
+      } else {
+        const payload = {
+          title: cleanTitle,
+          city: form.city,
+          district: cleanDistrict,
+          animal_type: form.animal_type,
+          is_wildlife: isWildlife,
+          clinic_verified: true,
+          animal_info: cleanAnimalInfo,
+          estimated_cost: parsedCost,
+        };
+        if (cleanImageUrl) payload.image_url = cleanImageUrl;
+        if (cleanContactName) payload.contact_name = cleanContactName;
+        if (cleanContactPhone) payload.contact_phone = cleanContactPhone;
+        if (cleanClinicName) payload.clinic_name = cleanClinicName;
+        if (cleanClinicPhone) payload.clinic_phone = cleanClinicPhone;
+        if (cleanLocationDetail) payload.location_detail = cleanLocationDetail;
+        response = await createPoll(payload);
+      }
+
       onSuccess?.(response);
       onClose?.();
     } catch (error) {
@@ -303,6 +429,13 @@ export default function CreatePollModal({
       setIsSubmitting(false);
     }
   };
+
+  const selectedSpeciesMeta = ANIMAL_TYPE_OPTIONS.find(
+    (opt) => opt.value === form.animal_type,
+  );
+  const activePreviewUrl = filePreviewUrl || (
+    /^https?:\/\/.+/i.test(form.image_url.trim()) ? form.image_url.trim() : ''
+  );
 
   const footer = (
     <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:items-center sm:justify-end">
@@ -318,17 +451,17 @@ export default function CreatePollModal({
         type="submit"
         form={formId}
         disabled={isSubmitting}
-        className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#D97706] px-5 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#B45309] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+        className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#0B3954] px-5 py-2 text-sm font-bold text-[#FFB703] shadow-sm transition-colors hover:bg-[#082C41] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
       >
         {isSubmitting ? (
           <>
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            <span>Oluşturuluyor...</span>
+            <span>Yayınlanıyor...</span>
           </>
         ) : (
           <>
             <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>Anketi Yayınla</span>
+            <span>Fotoğraflı İlanı Yayınla</span>
           </>
         )}
       </button>
@@ -339,11 +472,11 @@ export default function CreatePollModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Yeni Tedavi Destek Anketi Aç"
-      subtitle="Yaralı bir can dostumuz için bölge, durum ve tahmini masraf paylaşımı başlatın."
+      title="Fotoğraflı Tedavi Destek İlanı Aç"
+      subtitle="Yaralı sokak veya yaban hayvanı için fotoğraf, klinik teyidi ve konum bilgisiyle şeffaf destek ilanı başlatın."
       icon={HeartHandshake}
-      iconClassName="bg-[#FFFBEB] text-[#D97706] border-amber-200"
-      size="lg"
+      iconClassName="bg-teal-50 text-[#087E8B] border-teal-200"
+      size="xl"
       disableClose={isSubmitting}
       footer={footer}
     >
@@ -358,14 +491,137 @@ export default function CreatePollModal({
           </div>
         )}
 
-        {/* Anket Başlığı */}
+        {/* Hayvan Türü Seçimi */}
+        <div>
+          <span className="mb-2 block text-sm font-bold text-slate-800">
+            Hayvan Türü <span className="text-[#DC2626]">*</span>
+          </span>
+          <div
+            role="radiogroup"
+            aria-label="Hayvan türü seçin"
+            className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+          >
+            {ANIMAL_TYPE_OPTIONS.map((opt) => {
+              const Icon = opt.icon;
+              const isSelected = form.animal_type === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  onClick={() => updateField('animal_type', opt.value)}
+                  className={`flex min-h-[46px] items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-bold transition-all sm:text-sm ${
+                    isSelected
+                      ? 'border-[#0B3954] bg-[#0B3954] text-[#FFB703] shadow-sm'
+                      : 'border-slate-200 bg-white text-slate-700 hover:border-[#087E8B] hover:bg-teal-50/40'
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          {selectedSpeciesMeta?.wildlife && (
+            <p className="mt-2 rounded-xl border border-teal-200 bg-teal-50/70 px-3 py-2 text-xs font-medium text-[#0B3954]">
+              <strong>Not:</strong> Yaralı kuş, karga, kirpi ve kaplumbağa vakalarında klinik müdahalesine ek olarak Belediye Veterinerleri sekmesindeki doğrudan <strong>DKMP / Kuş Acil</strong> numaralarından da destek alabilirsiniz.
+            </p>
+          )}
+        </div>
+
+        {/* Fotoğraf Yükleme veya Görsel URL */}
+        <div className="rounded-2xl border border-teal-200/80 bg-teal-50/35 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-sm font-bold text-[#0B3954]">
+              <Camera className="h-4 w-4 text-[#087E8B]" aria-hidden="true" />
+              <span>Canlı Durum Fotoğrafı (JPG, PNG, WEBP · Maks. 4 MB)</span>
+            </span>
+            {imageFile && (
+              <button
+                type="button"
+                onClick={handleRemoveFile}
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-bold text-[#DC2626] hover:bg-red-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Fotoğrafı Kaldır</span>
+              </button>
+            )}
+          </div>
+
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <input
+                ref={fileInputRef}
+                id={`${formId}-image-file`}
+                type="file"
+                accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                onChange={handleFileChange}
+                className="sr-only"
+              />
+              <label
+                htmlFor={`${formId}-image-file`}
+                className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[#087E8B]/50 bg-white px-3.5 py-2.5 text-xs font-bold text-[#0B3954] transition-colors hover:border-[#087E8B] hover:bg-teal-50/50 sm:text-sm"
+              >
+                <ImagePlus className="h-4 w-4 shrink-0 text-[#087E8B]" aria-hidden="true" />
+                <span className="truncate">
+                  {imageFile ? imageFile.name : 'Cihazdan Fotoğraf Seç / Yükle'}
+                </span>
+              </label>
+              {errors.image && (
+                <p className="mt-1 text-xs font-medium text-[#DC2626]">
+                  {errors.image}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor={`${formId}-image-url`} className="sr-only">
+                Veya fotoğraf bağlantısı (URL) yapıştırın
+              </label>
+              <div className="relative">
+                <Link2
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                  aria-hidden="true"
+                />
+                <input
+                  id={`${formId}-image-url`}
+                  type="url"
+                  maxLength={MAX_IMAGE_URL_LENGTH}
+                  disabled={Boolean(imageFile)}
+                  value={form.image_url}
+                  onChange={(event) => updateField('image_url', event.target.value)}
+                  placeholder="Veya görsel URL (https://...)"
+                  className="min-h-[48px] w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#087E8B] focus:outline-none disabled:bg-slate-100 disabled:text-slate-400 sm:text-sm"
+                />
+              </div>
+              {errors.image_url && (
+                <p className="mt-1 text-xs font-medium text-[#DC2626]">
+                  {errors.image_url}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {activePreviewUrl && (
+            <div className="mt-3 overflow-hidden rounded-xl border border-slate-200 bg-white">
+              <img
+                src={activePreviewUrl}
+                alt="Seçilen ilan fotoğrafı önizlemesi"
+                className="h-40 w-full object-cover"
+              />
+            </div>
+          )}
+        </div>
+
+        {/* İlan Başlığı */}
         <div>
           <div className="mb-1.5 flex items-center justify-between gap-2">
             <label
               htmlFor={`${formId}-title`}
               className="text-sm font-semibold text-slate-800"
             >
-              Anket Başlığı <span className="text-[#DC2626]">*</span>
+              İlan Başlığı <span className="text-[#DC2626]">*</span>
             </label>
             <span className="text-xs text-slate-400">
               {form.title.length}/{MAX_TITLE_LENGTH}
@@ -378,13 +634,13 @@ export default function CreatePollModal({
             maxLength={MAX_TITLE_LENGTH}
             value={form.title}
             onChange={(event) => updateField('title', event.target.value)}
-            placeholder="Örn: Pati kırığı olan tekir kedi için acil ameliyat"
+            placeholder="Örn: Kanadı incinen yavru karga için acil röntgen ve klinik bakımı"
             aria-invalid={Boolean(errors.title)}
             aria-describedby={errors.title ? `${formId}-title-err` : undefined}
             className={`min-h-[44px] w-full rounded-xl border px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:bg-white focus:outline-none ${
               errors.title
                 ? 'border-red-300 bg-[#FEF2F2]/40 focus:border-[#DC2626]'
-                : 'border-slate-200 bg-slate-50/70 focus:border-[#D97706]'
+                : 'border-slate-200 bg-white focus:border-[#087E8B]'
             }`}
           />
           {errors.title && (
@@ -415,10 +671,10 @@ export default function CreatePollModal({
                 onChange={(event) => handleCityChange(event.target.value)}
                 aria-invalid={Boolean(errors.city)}
                 aria-describedby={errors.city ? `${formId}-city-err` : undefined}
-                className={`min-h-[44px] w-full rounded-xl border pl-9 pr-3 text-sm font-medium text-slate-800 transition-colors focus:bg-white focus:outline-none disabled:cursor-wait disabled:opacity-60 ${
+                className={`min-h-[44px] w-full rounded-xl border pl-9 pr-3 text-sm font-medium text-slate-900 transition-colors focus:bg-white focus:outline-none disabled:cursor-wait disabled:opacity-60 ${
                   errors.city
                     ? 'border-red-300 bg-[#FEF2F2]/40 focus:border-[#DC2626]'
-                    : 'border-slate-200 bg-slate-50/70 focus:border-[#D97706]'
+                    : 'border-slate-200 bg-white focus:border-[#087E8B]'
                 }`}
               >
                 <option value="">
@@ -453,7 +709,7 @@ export default function CreatePollModal({
                     setCustomDistrictMode(false);
                     updateField('district', '');
                   }}
-                  className="text-xs font-semibold text-[#D97706] hover:underline"
+                  className="text-xs font-semibold text-[#087E8B] hover:underline"
                 >
                   Listeden seç
                 </button>
@@ -474,7 +730,7 @@ export default function CreatePollModal({
                 className={`min-h-[44px] w-full rounded-xl border px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 ${
                   errors.district
                     ? 'border-red-300 bg-[#FEF2F2]/40 focus:border-[#DC2626]'
-                    : 'border-slate-200 bg-slate-50/70 focus:border-[#D97706]'
+                    : 'border-slate-200 bg-white focus:border-[#087E8B]'
                 }`}
               />
             ) : (
@@ -485,10 +741,10 @@ export default function CreatePollModal({
                 onChange={(event) => handleDistrictSelectChange(event.target.value)}
                 aria-invalid={Boolean(errors.district)}
                 aria-describedby={errors.district ? `${formId}-district-err` : undefined}
-                className={`min-h-[44px] w-full rounded-xl border px-3 text-sm font-medium text-slate-800 transition-colors focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400 ${
+                className={`min-h-[44px] w-full rounded-xl border px-3 text-sm font-medium text-slate-900 transition-colors focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 ${
                   errors.district
                     ? 'border-red-300 bg-[#FEF2F2]/40 focus:border-[#DC2626]'
-                    : 'border-slate-200 bg-slate-50/70 focus:border-[#D97706]'
+                    : 'border-slate-200 bg-white focus:border-[#087E8B]'
                 }`}
               >
                 <option value="">
@@ -537,13 +793,13 @@ export default function CreatePollModal({
               inputMode="decimal"
               value={form.estimated_cost}
               onChange={(event) => updateField('estimated_cost', event.target.value)}
-              placeholder="Örn: 4500"
+              placeholder="Örn: 2500"
               aria-invalid={Boolean(errors.estimated_cost)}
               aria-describedby={errors.estimated_cost ? `${formId}-cost-err` : `${formId}-cost-hint`}
               className={`min-h-[44px] w-full rounded-xl border pl-8 pr-3.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 transition-colors focus:bg-white focus:outline-none ${
                 errors.estimated_cost
                   ? 'border-red-300 bg-[#FEF2F2]/40 focus:border-[#DC2626]'
-                  : 'border-slate-200 bg-slate-50/70 focus:border-[#D97706]'
+                  : 'border-slate-200 bg-white focus:border-[#087E8B]'
               }`}
             />
           </div>
@@ -573,17 +829,17 @@ export default function CreatePollModal({
           </div>
           <textarea
             id={`${formId}-info`}
-            rows={4}
+            rows={3}
             maxLength={MAX_ANIMAL_INFO_LENGTH}
             value={form.animal_info}
             onChange={(event) => updateField('animal_info', event.target.value)}
-            placeholder="Hayvanın türü, yaşı, yaralanma/hastalık durumu, götürüldüğü veya götürüleceği veteriner kliniği ve iletişim notları..."
+            placeholder="Hayvanın durumu, klinik teşhisi, ihtiyaç duyulan tedavi veya ulaşım/geçici yuva detayı..."
             aria-invalid={Boolean(errors.animal_info)}
             aria-describedby={errors.animal_info ? `${formId}-info-err` : undefined}
             className={`w-full resize-y rounded-xl border px-3.5 py-2.5 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 transition-colors focus:bg-white focus:outline-none ${
               errors.animal_info
                 ? 'border-red-300 bg-[#FEF2F2]/40 focus:border-[#DC2626]'
-                : 'border-slate-200 bg-slate-50/70 focus:border-[#D97706]'
+                : 'border-slate-200 bg-white focus:border-[#087E8B]'
             }`}
           />
           {errors.animal_info && (
@@ -593,91 +849,18 @@ export default function CreatePollModal({
           )}
         </div>
 
-        {/* İletişim, Klinik ve Konum Bilgileri (Opsiyonel) */}
-        <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+        {/* Klinik, Gönüllü İletişim ve Konum Bilgileri */}
+        <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
           <div>
-            <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-600">
-              İletişim, Klinik ve Konum Bilgileri (Opsiyonel)
+            <h3 className="text-xs font-extrabold uppercase tracking-wide text-[#0B3954]">
+              Klinik Teyidi, Gönüllü İletişim ve Konum Tarifi
             </h3>
             <p className="mt-0.5 text-xs text-slate-500">
-              Klinik teyidi, ulaşım ve hızlı koordinasyon için iletişim bilgilerini ekleyebilirsiniz.
+              Destekçilerin kliniği doğrudan arayıp teyit edebilmesi için klinik adını ve telefonunu ekleyin.
             </p>
           </div>
 
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-            {/* İlan Sahibi Adı */}
-            <div>
-              <label
-                htmlFor={`${formId}-contact-name`}
-                className="mb-1.5 block text-xs font-semibold text-slate-700"
-              >
-                İlan Sahibi Adı
-              </label>
-              <div className="relative">
-                <User
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                  aria-hidden="true"
-                />
-                <input
-                  id={`${formId}-contact-name`}
-                  type="text"
-                  maxLength={MAX_CONTACT_NAME_LENGTH}
-                  value={form.contact_name}
-                  onChange={(event) => updateField('contact_name', event.target.value)}
-                  placeholder="Örn: Elif Yılmaz"
-                  aria-invalid={Boolean(errors.contact_name)}
-                  aria-describedby={errors.contact_name ? `${formId}-contact-name-err` : undefined}
-                  className={`min-h-[44px] w-full rounded-xl border bg-white pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:outline-none ${
-                    errors.contact_name
-                      ? 'border-red-300 focus:border-[#DC2626]'
-                      : 'border-slate-200 focus:border-[#D97706]'
-                  }`}
-                />
-              </div>
-              {errors.contact_name && (
-                <p id={`${formId}-contact-name-err`} className="mt-1 text-xs font-medium text-[#DC2626]">
-                  {errors.contact_name}
-                </p>
-              )}
-            </div>
-
-            {/* İletişim Telefonu */}
-            <div>
-              <label
-                htmlFor={`${formId}-contact-phone`}
-                className="mb-1.5 block text-xs font-semibold text-slate-700"
-              >
-                İletişim Telefonu{' '}
-                <span className="font-normal text-slate-400">(Opsiyonel)</span>
-              </label>
-              <div className="relative">
-                <Phone
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                  aria-hidden="true"
-                />
-                <input
-                  id={`${formId}-contact-phone`}
-                  type="tel"
-                  maxLength={MAX_PHONE_LENGTH}
-                  value={form.contact_phone}
-                  onChange={(event) => updateField('contact_phone', event.target.value)}
-                  placeholder="Örn: 0532 000 00 00"
-                  aria-invalid={Boolean(errors.contact_phone)}
-                  aria-describedby={errors.contact_phone ? `${formId}-contact-phone-err` : undefined}
-                  className={`min-h-[44px] w-full rounded-xl border bg-white pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:outline-none ${
-                    errors.contact_phone
-                      ? 'border-red-300 focus:border-[#DC2626]'
-                      : 'border-slate-200 focus:border-[#D97706]'
-                  }`}
-                />
-              </div>
-              {errors.contact_phone && (
-                <p id={`${formId}-contact-phone-err`} className="mt-1 text-xs font-medium text-[#DC2626]">
-                  {errors.contact_phone}
-                </p>
-              )}
-            </div>
-
             {/* Veteriner Kliniği Adı */}
             <div>
               <label
@@ -699,16 +882,15 @@ export default function CreatePollModal({
                   onChange={(event) => updateField('clinic_name', event.target.value)}
                   placeholder="Örn: Pati Dostu Veteriner Kliniği"
                   aria-invalid={Boolean(errors.clinic_name)}
-                  aria-describedby={errors.clinic_name ? `${formId}-clinic-name-err` : undefined}
                   className={`min-h-[44px] w-full rounded-xl border bg-white pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:outline-none ${
                     errors.clinic_name
                       ? 'border-red-300 focus:border-[#DC2626]'
-                      : 'border-slate-200 focus:border-[#D97706]'
+                      : 'border-slate-200 focus:border-[#087E8B]'
                   }`}
                 />
               </div>
               {errors.clinic_name && (
-                <p id={`${formId}-clinic-name-err`} className="mt-1 text-xs font-medium text-[#DC2626]">
+                <p className="mt-1 text-xs font-medium text-[#DC2626]">
                   {errors.clinic_name}
                 </p>
               )}
@@ -733,19 +915,88 @@ export default function CreatePollModal({
                   maxLength={MAX_PHONE_LENGTH}
                   value={form.clinic_phone}
                   onChange={(event) => updateField('clinic_phone', event.target.value)}
-                  placeholder="Örn: 0378 227 00 00"
+                  placeholder="Örn: 0378 227 45 60"
                   aria-invalid={Boolean(errors.clinic_phone)}
-                  aria-describedby={errors.clinic_phone ? `${formId}-clinic-phone-err` : undefined}
                   className={`min-h-[44px] w-full rounded-xl border bg-white pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:outline-none ${
                     errors.clinic_phone
                       ? 'border-red-300 focus:border-[#DC2626]'
-                      : 'border-slate-200 focus:border-[#D97706]'
+                      : 'border-slate-200 focus:border-[#087E8B]'
                   }`}
                 />
               </div>
               {errors.clinic_phone && (
-                <p id={`${formId}-clinic-phone-err`} className="mt-1 text-xs font-medium text-[#DC2626]">
+                <p className="mt-1 text-xs font-medium text-[#DC2626]">
                   {errors.clinic_phone}
+                </p>
+              )}
+            </div>
+
+            {/* Gönüllü Adı */}
+            <div>
+              <label
+                htmlFor={`${formId}-contact-name`}
+                className="mb-1.5 block text-xs font-semibold text-slate-700"
+              >
+                Gönüllü / İlan Sahibi Adı
+              </label>
+              <div className="relative">
+                <User
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                  aria-hidden="true"
+                />
+                <input
+                  id={`${formId}-contact-name`}
+                  type="text"
+                  maxLength={MAX_CONTACT_NAME_LENGTH}
+                  value={form.contact_name}
+                  onChange={(event) => updateField('contact_name', event.target.value)}
+                  placeholder="Örn: Elif Yılmaz"
+                  aria-invalid={Boolean(errors.contact_name)}
+                  className={`min-h-[44px] w-full rounded-xl border bg-white pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:outline-none ${
+                    errors.contact_name
+                      ? 'border-red-300 focus:border-[#DC2626]'
+                      : 'border-slate-200 focus:border-[#087E8B]'
+                  }`}
+                />
+              </div>
+              {errors.contact_name && (
+                <p className="mt-1 text-xs font-medium text-[#DC2626]">
+                  {errors.contact_name}
+                </p>
+              )}
+            </div>
+
+            {/* Gönüllü İletişim Telefonu */}
+            <div>
+              <label
+                htmlFor={`${formId}-contact-phone`}
+                className="mb-1.5 block text-xs font-semibold text-slate-700"
+              >
+                Gönüllü İletişim Telefonu
+              </label>
+              <div className="relative">
+                <Phone
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                  aria-hidden="true"
+                />
+                <input
+                  id={`${formId}-contact-phone`}
+                  type="tel"
+                  maxLength={MAX_PHONE_LENGTH}
+                  value={form.contact_phone}
+                  onChange={(event) => updateField('contact_phone', event.target.value)}
+                  placeholder="Örn: 0532 000 00 00"
+                  aria-invalid={Boolean(errors.contact_phone)}
+                  className={`min-h-[44px] w-full rounded-xl border bg-white pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:outline-none ${
+                    errors.contact_phone
+                      ? 'border-red-300 focus:border-[#DC2626]'
+                      : 'border-slate-200 focus:border-[#087E8B]'
+                  }`}
+                />
+              </div>
+              {errors.contact_phone && (
+                <p className="mt-1 text-xs font-medium text-[#DC2626]">
+                  {errors.contact_phone}
                 </p>
               )}
             </div>
@@ -777,16 +1028,15 @@ export default function CreatePollModal({
                 onChange={(event) => updateField('location_detail', event.target.value)}
                 placeholder="Örn: Kemerköprü Parkı girişi, çay bahçesi yanı"
                 aria-invalid={Boolean(errors.location_detail)}
-                aria-describedby={errors.location_detail ? `${formId}-location-detail-err` : undefined}
                 className={`min-h-[44px] w-full rounded-xl border bg-white pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:outline-none ${
                   errors.location_detail
                     ? 'border-red-300 focus:border-[#DC2626]'
-                    : 'border-slate-200 focus:border-[#D97706]'
+                    : 'border-slate-200 focus:border-[#087E8B]'
                 }`}
               />
             </div>
             {errors.location_detail && (
-              <p id={`${formId}-location-detail-err`} className="mt-1 text-xs font-medium text-[#DC2626]">
+              <p className="mt-1 text-xs font-medium text-[#DC2626]">
                 {errors.location_detail}
               </p>
             )}

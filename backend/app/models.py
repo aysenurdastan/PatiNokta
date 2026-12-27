@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+import sqlalchemy as sa
 from sqlalchemy import or_
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -226,6 +227,27 @@ class TreatmentPoll(db.Model):
     title = db.Column(db.String(180), nullable=False)
     city = db.Column(db.String(60), nullable=False, index=True)
     district = db.Column(db.String(80), nullable=False, index=True)
+    animal_type = db.Column(
+        db.String(30),
+        nullable=False,
+        default="kedi",
+        server_default="kedi",
+        index=True,
+    )
+    image_url = db.Column(db.String(500), nullable=True)
+    is_wildlife = db.Column(
+        db.Boolean,
+        nullable=False,
+        default=False,
+        server_default=sa.false(),
+        index=True,
+    )
+    clinic_verified = db.Column(
+        db.Boolean,
+        nullable=False,
+        default=True,
+        server_default=sa.true(),
+    )
     animal_info = db.Column(db.Text, nullable=False)
     estimated_cost = db.Column(db.Numeric(10, 2), nullable=False, default=0)
     pledged_amount = db.Column(db.Numeric(10, 2), nullable=False, default=0)
@@ -250,6 +272,12 @@ class TreatmentPoll(db.Model):
             "title": self.title,
             "city": self.city,
             "district": self.district,
+            "animal_type": self.animal_type or "kedi",
+            "image_url": self.image_url,
+            "is_wildlife": bool(self.is_wildlife),
+            "clinic_verified": (
+                True if self.clinic_verified is None else bool(self.clinic_verified)
+            ),
             "animal_info": self.animal_info,
             "estimated_cost": _to_float(self.estimated_cost),
             "pledged_amount": _to_float(self.pledged_amount),
@@ -320,4 +348,32 @@ class VetContact(db.Model):
             "emergency_line": self.emergency_line,
             "working_hours": self.working_hours,
             "address": self.address,
+        }
+
+
+class WildlifeEmergency(db.Model):
+    __tablename__ = "wildlife_emergencies"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_name = db.Column(db.String(180), nullable=False)
+    phone_number = db.Column(db.String(30), nullable=False)
+    description = db.Column(db.Text, nullable=False)
+    category = db.Column(db.String(50), nullable=False, default="dkmp", index=True)
+    is_direct_line = db.Column(
+        db.Boolean,
+        nullable=False,
+        default=True,
+        server_default=sa.true(),
+        index=True,
+    )
+    display_order = db.Column(db.Integer, nullable=False, default=0)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "organization_name": self.organization_name,
+            "phone_number": self.phone_number,
+            "description": self.description,
+            "category": self.category,
+            "is_direct_line": bool(self.is_direct_line),
         }

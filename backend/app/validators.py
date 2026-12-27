@@ -4,12 +4,27 @@ from __future__ import annotations
 
 import html
 import re
+import uuid
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any, Iterable
+from urllib.parse import urlparse
 
 from flask import Request
+from werkzeug.utils import secure_filename
 
 ALLOWED_ANIMAL_TYPES = ("kedi", "kopek", "karma")
+ALLOWED_POLL_ANIMAL_TYPES = (
+    "kedi",
+    "kopek",
+    "kus_karga",
+    "kirpi",
+    "kaplumbaga",
+    "diger_yaban",
+)
+WILDLIFE_ANIMAL_TYPES = frozenset(
+    {"kus_karga", "kirpi", "kaplumbaga", "diger_yaban"}
+)
+ALLOWED_IMAGE_EXTENSIONS = frozenset({"jpg", "jpeg", "png", "webp"})
 ALLOWED_DENSITIES = ("dusuk", "orta", "yuksek")
 ALLOWED_POINT_STATUSES = ("needs_food", "fed")
 ALLOWED_POLL_STATUSES = ("aktif", "tamamlandi")
@@ -404,3 +419,129 @@ def validate_phone(
         )
 
     return cleaned
+
+
+_SAFE_LOCAL_IMAGE_RE = re.compile(
+    r"^/(?:api/uploads|images/polls)/[a-zA-Z0-9_\-]+\.(?:jpg|jpeg|png|webp)$"
+)
+
+
+def validate_image_url(
+    value: Any,
+    *,
+    field: str = "image_url",
+    max_length: int = 500,
+) -> str | None:
+    """Fotoğraf URL'sini veya yerel yükleme yolunu XSS ve zararlı protokollerden arındırarak doğrular."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValidationError("Fotoğraf adresi metin olmalıdır.", field=field)
+
+    raw = value.strip()
+    if not raw:
+        return None
+
+    # Ham girdide zararlı protokol veya HTML etiketi varsa reddet
+    lowered = html.unescape(raw).strip().lower()
+    if (
+        lowered.startswith(("javascript:", "data:", "vbscript:", "file:"))
+        or "<" in raw
+        or ">" in raw
+        or '"' in raw
+        or "'" in raw
+        or "\x00" in raw
+    ):
+        raise ValidationError(
+            "Geçersiz fotoğraf adresi. Yalnızca güvenli HTTPS/HTTP görsel bağlantısı veya yüklenen dosya kullanılabilir.",
+            field=field,
+        )
+
+    cleaned = sanitize_text(raw)
+    if not cleaned:
+        return None
+
+    if len(cleaned) > max_length:
+        raise ValidationError(
+            f"Fotoğraf adresi en fazla {max_length} karakter olabilir.",
+            field=field,
+        )
+
+    if cleaned.startswith("/"):
+        if not _SAFE_LOCAL_IMAGE_RE.match(cleaned):
+            raise ValidationError(
+                "Geçersiz yerel fotoğraf yolu.",
+                field=field,
+            )
+        return cleaned
+
+    parsed = urlparse(cleaned)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValidationError(
+            "Fotoğraf bağlantısı http:// veya https:// ile başlamalıdır.",
+            field=field,
+        )
+
+    return cleaned
+
+
+def _matches_image_signature(ext: str, content: bytes) -> bool:
+    """Dosya uzantısı ile gerçek ikili (magic byte) imzasının uyuştuğunu doğrular."""
+    if ext in ("jpg", "jpeg"):
+        return content.startswith(b"\xff\xd8\xff")
+    if ext == "png":
+        return content.startswith(b"\x89PNG\r\n\x1a\n")
+    if ext == "webp":
+        return len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP"
+    return False
+
+
+def validate_uploaded_image(
+    file_storage: Any,
+    *,
+    field: str = "image",
+    max_bytes: int = 4 * 1024 * 1024,
+) -> tuple[str, bytes]:
+    """Yüklenen fotoğraf dosyasının uzantısını, boyutunu ve ikili imzasını doğrular."""
+    if file_storage is None or not getattr(file_storage, "filename", ""):
+        raise ValidationError("Yüklenecek fotoğraf dosyası seçilmedi.", field=field)
+
+    raw_filename = str(file_storage.filename).strip()
+    safe_orig = secure_filename(raw_filename)
+    if "." not in safe_orig:
+        raise ValidationError(
+            "Fotoğraf uzantısı geçersiz. İzin verilen formatlar: JPG, JPEG, PNG, WEBP.",
+            field=field,
+        )
+
+    ext = safe_orig.rsplit(".", 1)[-1].lower()
+    if ext not in ALLOWED_IMAGE_EXTENSIONS:
+        allowed_str = ", ".join(sorted(ALLOWED_IMAGE_EXTENSIONS))
+        raise ValidationError(
+            f"Desteklenmeyen dosya uzantısı. İzin verilen uzantılar: {allowed_str}.",
+            field=field,
+        )
+
+    stream = getattr(file_storage, "stream", file_storage)
+    stream.seek(0)
+    content = stream.read(max_bytes + 1)
+
+    if not content:
+        raise ValidationError("Yüklenen fotoğraf dosyası boş olamaz.", field=field)
+
+    if len(content) > max_bytes:
+        max_mb = max(1, max_bytes // (1024 * 1024))
+        raise ValidationError(
+            f"Fotoğraf boyutu en fazla {max_mb} MB olabilir.",
+            field=field,
+        )
+
+    if not _matches_image_signature(ext, content):
+        raise ValidationError(
+            "Dosya içeriği geçerli bir görsel (JPG, PNG veya WEBP) ile eşleşmiyor.",
+            field=field,
+        )
+
+    canonical_ext = "jpg" if ext == "jpeg" else ext
+    generated_name = f"poll_{uuid.uuid4().hex}.{canonical_ext}"
+    return generated_name, content

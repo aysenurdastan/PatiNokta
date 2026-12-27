@@ -7,7 +7,6 @@ import {
   MapPin,
   Menu,
   MessageCircle,
-  PawPrint,
   Plus,
   ShieldCheck,
   Stethoscope,
@@ -20,34 +19,71 @@ export const NAV_TABS = [
   {
     id: 'points',
     label: 'Besleme Noktaları',
-    shortLabel: 'Noktalar',
+    shortLabel: 'Besleme Noktaları',
     icon: MapPin,
   },
   {
     id: 'chat',
     label: 'Gönüllü Sohbet',
-    shortLabel: 'Sohbet',
+    shortLabel: 'Gönüllü Sohbet',
     icon: MessageCircle,
   },
   {
     id: 'polls',
-    label: 'Tedavi Anketleri',
-    shortLabel: 'Anketler',
+    label: 'Tedavi Destek',
+    shortLabel: 'Tedavi Destek',
     icon: HeartHandshake,
   },
   {
     id: 'vets',
     label: 'Belediye Veterinerleri',
-    shortLabel: 'Veterinerler',
+    shortLabel: 'Belediye Veterinerleri',
     icon: Stethoscope,
   },
   {
     id: 'guides',
-    label: 'Bakım & Beslenme Rehberi',
-    shortLabel: 'Rehber',
+    label: 'Bakım Rehberi',
+    shortLabel: 'Bakım Rehberi',
     icon: BookOpen,
   },
 ];
+
+function BrandPawIcon() {
+  return (
+    <svg
+      viewBox="0 0 32 32"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className="h-7 w-7 shrink-0 transition-transform duration-200 group-hover:scale-105"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient
+          id="patinokta-paw-grad"
+          x1="4"
+          y1="4"
+          x2="28"
+          y2="28"
+          gradientUnits="userSpaceOnUse"
+        >
+          <stop offset="0%" stopColor="#2DD4BF" />
+          <stop offset="55%" stopColor="#38BDF8" />
+          <stop offset="100%" stopColor="#FFB703" />
+        </linearGradient>
+      </defs>
+      {/* Parmak yastıkları */}
+      <ellipse cx="9.2" cy="12.2" rx="2.7" ry="3.4" transform="rotate(-18 9.2 12.2)" fill="#2DD4BF" />
+      <ellipse cx="14.1" cy="8.5" rx="2.6" ry="3.5" transform="rotate(-6 14.1 8.5)" fill="#38BDF8" />
+      <ellipse cx="19.6" cy="8.7" rx="2.6" ry="3.5" transform="rotate(8 19.6 8.7)" fill="#FBBF24" />
+      <ellipse cx="24.0" cy="12.8" rx="2.7" ry="3.4" transform="rotate(20 24.0 12.8)" fill="#FFB703" />
+      {/* Ana pati tabanı */}
+      <path
+        d="M16.4 14.6C12.7 14.6 9.4 17.7 9.4 21.1C9.4 23.5 11.2 25.2 13.5 25.2C14.8 25.2 15.6 24.6 16.5 24.6C17.4 24.6 18.2 25.2 19.5 25.2C21.8 25.2 23.6 23.5 23.6 21.1C23.6 17.7 20.1 14.6 16.4 14.6Z"
+        fill="url(#patinokta-paw-grad)"
+      />
+    </svg>
+  );
+}
 
 export default function Navbar({
   activeTab,
@@ -83,30 +119,23 @@ export default function Navbar({
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-md">
-      <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
-        <div className="flex h-16 items-center justify-between gap-2">
-          {/* Marka Logosu */}
+    <header className="sticky top-0 z-40 border-b border-white/15 bg-[#0B3954]/95 text-white shadow-lg backdrop-blur-md">
+      <div className="mx-auto max-w-7xl px-2.5 sm:px-6 lg:px-8">
+        <div className="flex h-16 items-center justify-between gap-1.5 sm:gap-3">
+          {/* Kutusuz Sade Turkuaz-Amber Pati İkonu + Tek Renk Beyaz PatiNokta */}
           <button
             type="button"
             onClick={() => handleTabClick('points')}
-            className="group flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl px-1 text-left transition-colors hover:bg-slate-50"
+            className="group flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl px-1.5 text-left transition-colors hover:bg-white/10"
             aria-label="PatiNokta ana sayfasına dön"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#15803D] text-white shadow-sm transition-transform group-hover:scale-105 sm:h-10 sm:w-10">
-              <PawPrint className="h-5 w-5" aria-hidden="true" />
+            <BrandPawIcon />
+            <span className="text-base font-extrabold tracking-tight text-white sm:text-xl">
+              PatiNokta
             </span>
-            <div className="leading-tight">
-              <span className="block text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
-                Pati<span className="text-[#15803D]">Nokta</span>
-              </span>
-              <span className="hidden text-[11px] font-medium text-slate-500 sm:block">
-                Besleme ve Dayanışma Ağı
-              </span>
-            </div>
           </button>
 
-          {/* Masaüstü Sekme Navigasyonu */}
+          {/* Masaüstü 5 Orijinal Sekme Navigasyonu */}
           <nav
             aria-label="Ana gezinme"
             className="hidden items-center gap-1 xl:flex"
@@ -121,17 +150,22 @@ export default function Navbar({
                   onClick={() => handleTabClick(tab.id)}
                   aria-current={isActive ? 'page' : undefined}
                   title={tab.label}
-                  className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-sm font-semibold transition-all ${
+                  className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-bold transition-all 2xl:px-3.5 2xl:text-sm ${
                     isActive
-                      ? 'bg-[#F0FDF4] text-[#15803D] ring-1 ring-inset ring-green-200'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                      ? 'bg-[#FFB703] text-[#0B3954] shadow-sm ring-1 ring-amber-300'
+                      : 'text-slate-100 hover:bg-white/10 hover:text-white'
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="2xl:hidden">{tab.shortLabel}</span>
-                  <span className="hidden 2xl:inline">{tab.label}</span>
+                  <span>{tab.label}</span>
                   {tab.id === 'polls' && openPollsCount > 0 && (
-                    <span className="ml-0.5 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#FFFBEB] px-1.5 text-xs font-bold text-[#D97706] ring-1 ring-inset ring-amber-200">
+                    <span
+                      className={`ml-0.5 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-extrabold ${
+                        isActive
+                          ? 'bg-[#0B3954] text-[#FFB703]'
+                          : 'bg-[#E63946] text-white'
+                      }`}
+                    >
                       {openPollsCount}
                     </span>
                   )}
@@ -140,21 +174,10 @@ export default function Navbar({
             })}
           </nav>
 
-          {/* Sağ Aksiyon Butonları */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <button
-              type="button"
-              onClick={onNewPointClick}
-              className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#15803D] px-3 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#166534] active:scale-[0.99] sm:px-3.5 sm:text-sm"
-            >
-              <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">Yeni Nokta</span>
-              <span className="sm:hidden">Ekle</span>
-            </button>
-
+          {/* Sağ Aksiyon Butonları (375px taşmasız) */}
+          <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2">
             {isLoggedIn ? (
               <>
-                {/* Masaüstü / Tablet Kullanıcı Rozeti */}
                 <button
                   type="button"
                   onClick={isAdmin ? onAdminClick : undefined}
@@ -164,66 +187,64 @@ export default function Navbar({
                       ? `${currentUser.name} — Yönetici oturumu detayları`
                       : `${currentUser.name} — Gönüllü hesabı`
                   }
-                  className={`hidden min-h-[44px] items-center gap-2 rounded-xl border px-3 py-1.5 text-left transition-colors md:inline-flex ${
+                  className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-2 py-1.5 text-left transition-colors sm:gap-2 sm:px-3 ${
                     isAdmin
-                      ? 'cursor-pointer border-amber-300 bg-[#FFFBEB] text-[#B45309] hover:bg-amber-100/80'
-                      : 'cursor-default border-green-200 bg-[#F0FDF4] text-[#15803D]'
+                      ? 'cursor-pointer border-[#FFB703]/70 bg-[#FFB703]/15 text-[#FFB703] hover:bg-[#FFB703]/25'
+                      : 'cursor-default border-teal-300/40 bg-white/10 text-white'
                   }`}
                 >
                   {isAdmin ? (
                     <ShieldCheck
-                      className="h-4 w-4 shrink-0 text-[#D97706]"
+                      className="h-4 w-4 shrink-0 text-[#FFB703]"
                       aria-hidden="true"
                     />
                   ) : (
                     <User
-                      className="h-4 w-4 shrink-0 text-[#15803D]"
+                      className="h-4 w-4 shrink-0 text-teal-200"
                       aria-hidden="true"
                     />
                   )}
-                  <span className="max-w-[110px] truncate text-xs font-bold text-slate-900">
+                  <span className="max-w-[74px] truncate text-xs font-bold text-white sm:max-w-[115px]">
                     {currentUser.name}
                   </span>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${
+                    className={`hidden rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide sm:inline-block ${
                       isAdmin
-                        ? 'bg-amber-200/80 text-[#92400E]'
-                        : 'bg-green-200/70 text-[#166534]'
+                        ? 'bg-[#FFB703] text-[#0B3954]'
+                        : 'bg-[#087E8B] text-white'
                     }`}
                   >
                     {isAdmin ? 'Yönetici' : 'Gönüllü'}
                   </span>
                 </button>
 
-                {/* Masaüstü / Tablet Çıkış Yap */}
                 <button
                   type="button"
                   onClick={onLogoutClick}
                   aria-label="Çıkış Yap"
-                  className="hidden min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-red-200 hover:bg-[#FEF2F2] hover:text-[#DC2626] md:inline-flex sm:text-sm"
+                  title="Çıkış Yap"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-white/25 bg-white/10 px-2.5 py-2 text-xs font-bold text-white transition-colors hover:border-red-300 hover:bg-[#E63946] sm:px-3"
                 >
                   <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Çıkış Yap</span>
+                  <span className="hidden md:inline">Çıkış Yap</span>
                 </button>
               </>
             ) : (
               <>
-                {/* Mobil (375px taşmasız) ve Masaüstü Giriş Yap */}
                 <button
                   type="button"
                   onClick={onLoginClick}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 sm:px-3.5 sm:text-sm"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-white/30 bg-white/10 px-2.5 py-2 text-xs font-bold text-white transition-colors hover:bg-white/20 sm:gap-1.5 sm:px-3.5 sm:text-sm"
                 >
-                  <LogIn className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+                  <LogIn className="h-4 w-4 shrink-0 text-[#FFB703]" aria-hidden="true" />
                   <span className="hidden sm:inline">Giriş Yap</span>
                   <span className="sm:hidden">Giriş</span>
                 </button>
 
-                {/* Tablet / Masaüstü Kayıt Ol */}
                 <button
                   type="button"
                   onClick={onRegisterClick}
-                  className="hidden min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-green-300 bg-[#F0FDF4] px-3.5 py-2 text-sm font-semibold text-[#15803D] transition-colors hover:bg-green-100/80 sm:inline-flex"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-[#FFB703] px-2.5 py-2 text-xs font-extrabold text-[#0B3954] shadow-sm transition-colors hover:bg-amber-300 sm:gap-1.5 sm:px-3.5 sm:text-sm"
                 >
                   <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Kayıt Ol</span>
@@ -231,14 +252,13 @@ export default function Navbar({
               </>
             )}
 
-            {/* Mobil / Tablet Menü Butonu */}
             <button
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-expanded={mobileMenuOpen}
               aria-controls="mobile-nav-menu"
               aria-label={mobileMenuOpen ? 'Menüyü kapat' : 'Menüyü aç'}
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50 xl:hidden"
+              className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-white/25 bg-white/10 text-white transition-colors hover:bg-white/20 xl:hidden"
             >
               {mobileMenuOpen ? (
                 <X className="h-5 w-5" aria-hidden="true" />
@@ -249,10 +269,10 @@ export default function Navbar({
           </div>
         </div>
 
-        {/* Tablet/Orta ekranlar için yatay kaydırılabilir hızlı sekme çubuğu (md - lg) */}
+        {/* Tablet ve Orta Ekranlar İçin Yatay Kaydırılabilir 5 Sekme Çubuğu */}
         <nav
           aria-label="Hızlı sekme gezinmesi"
-          className="hidden items-center gap-1.5 overflow-x-auto border-t border-slate-100 py-2 md:flex xl:hidden"
+          className="hidden items-center gap-1.5 overflow-x-auto border-t border-white/10 py-2 md:flex xl:hidden"
         >
           {NAV_TABS.map((tab) => {
             const Icon = tab.icon;
@@ -263,16 +283,22 @@ export default function Navbar({
                 type="button"
                 onClick={() => handleTabClick(tab.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition-all ${
+                className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all sm:text-sm ${
                   isActive
-                    ? 'bg-[#F0FDF4] text-[#15803D] ring-1 ring-inset ring-green-200'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'bg-[#FFB703] text-[#0B3954] shadow-sm'
+                    : 'text-slate-100 hover:bg-white/10 hover:text-white'
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{tab.label}</span>
                 {tab.id === 'polls' && openPollsCount > 0 && (
-                  <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#FFFBEB] px-1.5 text-xs font-bold text-[#D97706] ring-1 ring-inset ring-amber-200">
+                  <span
+                    className={`inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-extrabold ${
+                      isActive
+                        ? 'bg-[#0B3954] text-[#FFB703]'
+                        : 'bg-[#E63946] text-white'
+                    }`}
+                  >
                     {openPollsCount}
                   </span>
                 )}
@@ -286,7 +312,7 @@ export default function Navbar({
       {mobileMenuOpen && (
         <div
           id="mobile-nav-menu"
-          className="border-t border-slate-200 bg-white px-4 pb-4 pt-3 shadow-lg xl:hidden"
+          className="border-t border-white/15 bg-[#082C41] px-4 pb-4 pt-3 text-white shadow-xl xl:hidden"
         >
           <nav aria-label="Mobil gezinme" className="flex flex-col gap-1.5">
             {NAV_TABS.map((tab) => {
@@ -298,10 +324,10 @@ export default function Navbar({
                   type="button"
                   onClick={() => handleTabClick(tab.id)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`flex min-h-[46px] w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm font-semibold transition-colors ${
+                  className={`flex min-h-[46px] w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm font-bold transition-colors ${
                     isActive
-                      ? 'bg-[#F0FDF4] text-[#15803D] ring-1 ring-inset ring-green-200'
-                      : 'text-slate-700 hover:bg-slate-50'
+                      ? 'bg-[#FFB703] text-[#0B3954]'
+                      : 'text-slate-100 hover:bg-white/10'
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
@@ -309,7 +335,13 @@ export default function Navbar({
                     <span>{tab.label}</span>
                   </span>
                   {tab.id === 'polls' && openPollsCount > 0 && (
-                    <span className="inline-flex h-5 min-w-[22px] items-center justify-center rounded-full bg-[#FFFBEB] px-2 text-xs font-bold text-[#D97706] ring-1 ring-inset ring-amber-200">
+                    <span
+                      className={`inline-flex h-5 min-w-[22px] items-center justify-center rounded-full px-2 text-xs font-extrabold ${
+                        isActive
+                          ? 'bg-[#0B3954] text-[#FFB703]'
+                          : 'bg-[#E63946] text-white'
+                      }`}
+                    >
                       {openPollsCount}
                     </span>
                   )}
@@ -317,30 +349,37 @@ export default function Navbar({
               );
             })}
 
-            {/* Mobil Hesap / Kimlik Doğrulama Alanı */}
-            <div className="mt-2 border-t border-slate-100 pt-3 md:hidden">
+            {onNewPointClick && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onNewPointClick();
+                }}
+                className="mt-1 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-teal-300/40 bg-[#087E8B] px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-[#0a93a2]"
+              >
+                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Yeni Besleme Noktası Ekle</span>
+              </button>
+            )}
+
+            <div className="mt-2 border-t border-white/15 pt-3">
               {isLoggedIn ? (
                 <div className="space-y-2.5">
-                  <div
-                    className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 ${
-                      isAdmin
-                        ? 'border-amber-200 bg-[#FFFBEB]'
-                        : 'border-green-200 bg-[#F0FDF4]'
-                    }`}
-                  >
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-white/15 bg-white/10 px-3.5 py-2.5">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-slate-900">
+                      <p className="truncate text-sm font-bold text-white">
                         {currentUser.name}
                       </p>
-                      <p className="truncate text-xs text-slate-600">
+                      <p className="truncate text-xs text-teal-100/80">
                         {currentUser.email}
                       </p>
                     </div>
                     <span
                       className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-extrabold ${
                         isAdmin
-                          ? 'bg-amber-200/80 text-[#92400E]'
-                          : 'bg-green-200/70 text-[#166534]'
+                          ? 'bg-[#FFB703] text-[#0B3954]'
+                          : 'bg-[#087E8B] text-white'
                       }`}
                     >
                       {isAdmin ? (
@@ -359,7 +398,7 @@ export default function Navbar({
                         setMobileMenuOpen(false);
                         onAdminClick?.();
                       }}
-                      className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-amber-300 bg-white px-4 py-2 text-sm font-semibold text-[#B45309] transition-colors hover:bg-[#FFFBEB]"
+                      className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#FFB703]/60 bg-[#FFB703]/15 px-4 py-2 text-sm font-bold text-[#FFB703] transition-colors hover:bg-[#FFB703]/25"
                     >
                       <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                       <span>Yönetici Paneli Bilgisi</span>
@@ -372,7 +411,7 @@ export default function Navbar({
                       setMobileMenuOpen(false);
                       onLogoutClick?.();
                     }}
-                    className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-[#FEF2F2] px-4 py-2 text-sm font-semibold text-[#DC2626] transition-colors hover:bg-red-100"
+                    className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#E63946] px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-red-600"
                   >
                     <LogOut className="h-4 w-4" aria-hidden="true" />
                     <span>Çıkış Yap</span>
@@ -386,9 +425,9 @@ export default function Navbar({
                       setMobileMenuOpen(false);
                       onLoginClick?.();
                     }}
-                    className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                    className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3 py-2 text-sm font-bold text-white transition-colors hover:bg-white/20"
                   >
-                    <LogIn className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+                    <LogIn className="h-4 w-4 shrink-0 text-[#FFB703]" aria-hidden="true" />
                     <span>Giriş Yap</span>
                   </button>
 
@@ -398,7 +437,7 @@ export default function Navbar({
                       setMobileMenuOpen(false);
                       onRegisterClick?.();
                     }}
-                    className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-green-300 bg-[#F0FDF4] px-3 py-2 text-sm font-semibold text-[#15803D] transition-colors hover:bg-green-100"
+                    className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#FFB703] px-3 py-2 text-sm font-extrabold text-[#0B3954] transition-colors hover:bg-amber-300"
                   >
                     <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>Kayıt Ol</span>

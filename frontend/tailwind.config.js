@@ -26,9 +26,16 @@ export default {
           border: '#BAE6FD',
         },
         surface: {
-          bg: '#F8FAFC',
+          bg: '#F4FAFB',
           card: '#FFFFFF',
           border: '#E2E8F0',
+        },
+        petrol: {
+          DEFAULT: '#0B3954',
+          deep: '#07283B',
+          teal: '#087E8B',
+          sun: '#FFB703',
+          coral: '#E63946',
         },
       },
       fontFamily: {

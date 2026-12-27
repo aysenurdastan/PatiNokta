@@ -1,5 +1,7 @@
 import logging
-from flask import Flask, jsonify
+import re
+from pathlib import Path
+from flask import Flask, jsonify, send_from_directory
 from flask_cors import CORS
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
@@ -60,7 +62,9 @@ def create_app(config_class: type[Config] = Config) -> Flask:
 
     # API Blueprint kayıtları
     from app.routes.auth import auth_bp
+    from app.routes.care import care_bp
     from app.routes.chat import chat_bp
+    from app.routes.emergency import emergency_bp
     from app.routes.locations import locations_bp
     from app.routes.notes import notes_bp
     from app.routes.points import points_bp
@@ -68,12 +72,32 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     from app.routes.vets import vets_bp
 
     app.register_blueprint(auth_bp)
+    app.register_blueprint(care_bp)
     app.register_blueprint(chat_bp)
+    app.register_blueprint(emergency_bp)
     app.register_blueprint(locations_bp)
     app.register_blueprint(notes_bp)
     app.register_blueprint(points_bp)
     app.register_blueprint(polls_bp)
     app.register_blueprint(vets_bp)
+
+    _safe_upload_re = re.compile(r"^poll_[0-9a-f]{32}\.(?:jpg|png|webp)$")
+
+    @app.get("/api/uploads/<string:filename>")
+    def serve_uploaded_image(filename: str):
+        from app.errors import NotFoundError
+
+        if not _safe_upload_re.match(filename):
+            raise NotFoundError("İstenen görsel bulunamadı.")
+
+        upload_dir = Path(app.config["UPLOAD_FOLDER"])
+        file_path = upload_dir / filename
+        if not file_path.is_file():
+            raise NotFoundError("İstenen görsel bulunamadı.")
+
+        response = send_from_directory(upload_dir, filename, max_age=86400)
+        response.headers["Cross-Origin-Resource-Policy"] = "cross-origin"
+        return response
 
     @app.get("/api/health")
     @limiter.exempt

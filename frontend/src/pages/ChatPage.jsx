@@ -6,6 +6,7 @@ import {
   Globe,
   Loader2,
   MapPin,
+  Megaphone,
   MessageCircle,
   PauseCircle,
   RefreshCw,
@@ -14,6 +15,7 @@ import {
   ShieldCheck,
   Trash2,
   User,
+  Users,
   Wifi,
   X,
 } from 'lucide-react';
@@ -36,6 +38,7 @@ import {
 
 const GENERAL_ROOM = 'Genel';
 const GENERAL_ROOM_LABEL = 'Türkiye Geneli';
+const PRIORITY_CITIES = ['Ankara', 'İstanbul', 'İzmir', 'Bursa', 'Antalya', 'Bartın'];
 const POLL_INTERVAL_MS = 6000;
 const FETCH_LIMIT = 50;
 const MAX_NICKNAME_LENGTH = 100;
@@ -44,6 +47,33 @@ const MAX_MESSAGE_LENGTH = 500;
 const NEAR_BOTTOM_THRESHOLD_PX = 160;
 const NICKNAME_STORAGE_KEY = 'patinokta_volunteer_nickname';
 const SESSION_SENT_IDS_KEY = 'patinokta_chat_sent_ids';
+
+const AVATAR_PALETTES = [
+  'bg-teal-100 text-[#0B3954] ring-1 ring-teal-200',
+  'bg-sky-100 text-sky-900 ring-1 ring-sky-200',
+  'bg-amber-100 text-amber-900 ring-1 ring-amber-200',
+  'bg-emerald-100 text-emerald-900 ring-1 ring-emerald-200',
+  'bg-indigo-100 text-indigo-900 ring-1 ring-indigo-200',
+  'bg-rose-100 text-rose-900 ring-1 ring-rose-200',
+];
+
+function getAvatarMeta(name) {
+  const clean = (name || 'G').trim();
+  const parts = clean.split(/\s+/).filter(Boolean);
+  const initials =
+    parts.length >= 2
+      ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toLocaleUpperCase('tr-TR')
+      : clean.slice(0, 2).toLocaleUpperCase('tr-TR');
+
+  let hash = 0;
+  for (let i = 0; i < clean.length; i += 1) {
+    hash = (hash * 31 + clean.charCodeAt(i)) % AVATAR_PALETTES.length;
+  }
+  return {
+    initials: initials || 'GN',
+    colorClass: AVATAR_PALETTES[Math.abs(hash) % AVATAR_PALETTES.length],
+  };
+}
 
 function normalizeTr(value) {
   return typeof value === 'string'
@@ -67,7 +97,7 @@ function writeStoredNickname(value) {
       localStorage.removeItem(NICKNAME_STORAGE_KEY);
     }
   } catch {
-    // Tarayıcı depolama erişimi kısıtlıysa sessizce devam et
+    // Depolama erişimi kısıtlıysa sessizce devam et
   }
 }
 
@@ -88,7 +118,7 @@ function persistSessionSentIds(idSet) {
     const trimmed = Array.from(idSet).slice(-200);
     sessionStorage.setItem(SESSION_SENT_IDS_KEY, JSON.stringify(trimmed));
   } catch {
-    // Tarayıcı depolama erişimi kısıtlıysa sessizce devam et
+    // Depolama erişimi kısıtlıysa sessizce devam et
   }
 }
 
@@ -103,26 +133,17 @@ function mergeUniqueMessages(existing, incoming) {
 function ChatMessageSkeleton() {
   return (
     <div
-      className="flex flex-col gap-4 py-2"
+      className="flex flex-col gap-3.5 py-2"
       aria-busy="true"
       aria-label="Mesajlar yükleniyor"
     >
-      {[
-        { align: 'start', width: 'w-3/4 sm:w-2/3' },
-        { align: 'end', width: 'w-2/3 sm:w-1/2' },
-        { align: 'start', width: 'w-4/5 sm:w-3/5' },
-        { align: 'end', width: 'w-1/2 sm:w-2/5' },
-      ].map((item, idx) => (
-        <div
-          key={idx}
-          className={`flex flex-col ${item.align === 'end' ? 'items-end' : 'items-start'}`}
-        >
-          <div className="mb-1.5 h-3 w-28 animate-pulse rounded bg-slate-200" />
-          <div
-            className={`h-16 animate-pulse rounded-2xl ${item.width} ${
-              item.align === 'end' ? 'bg-green-100' : 'bg-slate-200/80'
-            }`}
-          />
+      {[1, 2, 3, 4].map((idx) => (
+        <div key={idx} className="flex items-start gap-2.5">
+          <div className="h-9 w-9 shrink-0 animate-pulse rounded-full bg-slate-200" />
+          <div className="flex-1 space-y-1.5">
+            <div className="h-3 w-28 animate-pulse rounded bg-slate-200" />
+            <div className="h-12 w-3/4 animate-pulse rounded-2xl bg-slate-200/80" />
+          </div>
         </div>
       ))}
     </div>
@@ -184,28 +205,25 @@ export default function ChatPage({
   const knownIdsRef = useRef(new Set());
   const activeRoomRef = useRef(selectedRoom);
   const isPollingRef = useRef(false);
-  const pendingScrollRef = useRef(null); // 'instant' | 'smooth' | null
+  const pendingScrollRef = useRef(null);
   const isNearBottomRef = useRef(true);
 
   useEffect(() => {
     activeRoomRef.current = selectedRoom;
   }, [selectedRoom]);
 
-  // Tedavi anketi gibi başka bir sekmeden doğrudan il odasına yönlendirilirse odayı aç
   useEffect(() => {
     if (targetRoom) {
       setSelectedRoom(targetRoom);
     }
   }, [targetRoom]);
 
-  // Kullanıcı giriş yaptığında adını sohbet takma adı alanına otomatik doldur (düzenlenebilir)
   useEffect(() => {
     if (defaultNickname) {
       setNickname(defaultNickname);
     }
   }, [defaultNickname]);
 
-  // Eğer iller yüklendikten sonra seçili oda listede yoksa Genel odaya dön
   useEffect(() => {
     if (
       selectedRoom !== GENERAL_ROOM &&
@@ -216,7 +234,6 @@ export default function ChatPage({
     }
   }, [cities, selectedRoom]);
 
-  // Göreceli zaman etiketlerini 30 sn'de bir hafifçe yenile
   useEffect(() => {
     const timer = window.setInterval(() => {
       setNowTick((prev) => prev + 1);
@@ -224,7 +241,6 @@ export default function ChatPage({
     return () => window.clearInterval(timer);
   }, []);
 
-  // Sekme görünürlüğünü takip et (arka plandayken polling duraklatılır)
   useEffect(() => {
     const handleVisibilityChange = () => {
       setIsPageVisible(document.visibilityState === 'visible');
@@ -234,11 +250,37 @@ export default function ChatPage({
       document.removeEventListener('visibilitychange', handleVisibilityChange);
   }, []);
 
+  // Büyükşehirler üstte, kalan tüm iller alfabetik olacak şekilde düzenli liste
+  const orderedCities = useMemo(() => {
+    if (!cities || cities.length === 0) return [];
+    const citySet = new Set(cities);
+    const top = PRIORITY_CITIES.filter((c) => citySet.has(c));
+    const topSet = new Set(top);
+    const rest = cities.filter((c) => !topSet.has(c));
+    return [...top, ...rest];
+  }, [cities]);
+
   const filteredCities = useMemo(() => {
     const needle = normalizeTr(debouncedRoomSearch);
-    if (!needle) return cities;
-    return cities.filter((city) => normalizeTr(city).includes(needle));
-  }, [cities, debouncedRoomSearch]);
+    if (!needle) return orderedCities;
+    return orderedCities.filter((city) => normalizeTr(city).includes(needle));
+  }, [orderedCities, debouncedRoomSearch]);
+
+  const showGeneralInList = useMemo(() => {
+    const needle = normalizeTr(debouncedRoomSearch);
+    if (!needle) return true;
+    return (
+      normalizeTr(GENERAL_ROOM_LABEL).includes(needle) ||
+      normalizeTr(GENERAL_ROOM).includes(needle)
+    );
+  }, [debouncedRoomSearch]);
+
+  const onlineVolunteerCount = useMemo(() => {
+    const uniqueSenders = new Set(
+      messages.map((m) => normalizeTr(m.sender_name)).filter(Boolean),
+    );
+    return Math.max(1, uniqueSenders.size + (nickname.trim() ? 1 : 0));
+  }, [messages, nickname]);
 
   const scrollToBottom = useCallback((behavior = 'smooth') => {
     const container = messagesContainerRef.current;
@@ -265,7 +307,6 @@ export default function ChatPage({
     }
   }, []);
 
-  // Mesajlar güncellendiğinde bekleyen otomatik kaydırmayı çalıştır
   useEffect(() => {
     if (!pendingScrollRef.current) return;
     const behavior = pendingScrollRef.current;
@@ -275,7 +316,6 @@ export default function ChatPage({
     });
   }, [messages, scrollToBottom]);
 
-  // Oda değiştiğinde veya manuel tam yenilemede son mesajları yükle
   useEffect(() => {
     const controller = new AbortController();
     setLoadingMessages(true);
@@ -307,8 +347,7 @@ export default function ChatPage({
       })
       .catch((error) => {
         if (controller.signal.aborted || error.code === 'ERR_CANCELED') return;
-        const msg = extractErrorMessage(error);
-        setLoadError(msg);
+        setLoadError(extractErrorMessage(error));
       })
       .finally(() => {
         if (!controller.signal.aborted) {
@@ -320,7 +359,6 @@ export default function ChatPage({
     return () => controller.abort();
   }, [selectedRoom, reloadTick]);
 
-  // Yeni mesajları after_id üzerinden çeken hafif fonksiyon
   const pollNewMessages = useCallback(
     async (room, signal, { silent = true } = {}) => {
       if (isPollingRef.current) return;
@@ -376,14 +414,12 @@ export default function ChatPage({
     [onShowToast],
   );
 
-  // Periyodik polling (6 sn); sekme arka plandaysa veya ilk yükleme sürüyorsa duraklat
   useEffect(() => {
     if (loadingMessages || loadError || !isPageVisible) {
       return undefined;
     }
 
     const controller = new AbortController();
-
     const intervalId = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         pollNewMessages(selectedRoom, controller.signal, { silent: true });
@@ -396,7 +432,6 @@ export default function ChatPage({
     };
   }, [selectedRoom, loadingMessages, loadError, isPageVisible, pollNewMessages]);
 
-  // Sekme arka plandan ön plana döndüğünde tek seferlik hızlı senkronizasyon
   const wasHiddenRef = useRef(false);
   useEffect(() => {
     if (!isPageVisible) {
@@ -413,11 +448,14 @@ export default function ChatPage({
     return undefined;
   }, [isPageVisible, loadingMessages, loadError, selectedRoom, pollNewMessages]);
 
-  const handleRoomChange = useCallback((nextRoom) => {
-    if (!nextRoom || nextRoom === selectedRoom) return;
-    setSelectedRoom(nextRoom);
-    setFormError('');
-  }, [selectedRoom]);
+  const handleRoomChange = useCallback(
+    (nextRoom) => {
+      if (!nextRoom || nextRoom === selectedRoom) return;
+      setSelectedRoom(nextRoom);
+      setFormError('');
+    },
+    [selectedRoom],
+  );
 
   const handleManualRefresh = useCallback(() => {
     if (loadError) {
@@ -467,9 +505,7 @@ export default function ChatPage({
       setFormError('Lütfen göndermek için bir mesaj yazın.');
       hasError = true;
     } else if (cleanMessage.length > MAX_MESSAGE_LENGTH) {
-      setFormError(
-        `Mesaj en fazla ${MAX_MESSAGE_LENGTH} karakter olabilir.`,
-      );
+      setFormError(`Mesaj en fazla ${MAX_MESSAGE_LENGTH} karakter olabilir.`);
       hasError = true;
     } else {
       setFormError('');
@@ -478,11 +514,11 @@ export default function ChatPage({
     if (hasError) return;
 
     setIsSubmitting(true);
-    const targetRoom = selectedRoom;
+    const roomToSend = selectedRoom;
 
     try {
       const response = await sendChatMessage({
-        room_city: targetRoom,
+        room_city: roomToSend,
         sender_name: cleanNickname,
         message: cleanMessage,
       });
@@ -495,8 +531,8 @@ export default function ChatPage({
       const created = response?.chat_message;
       if (
         created &&
-        created.room_city === targetRoom &&
-        activeRoomRef.current === targetRoom
+        created.room_city === roomToSend &&
+        activeRoomRef.current === roomToSend
       ) {
         lastIdRef.current = Math.max(lastIdRef.current ?? 0, created.id);
         knownIdsRef.current.add(created.id);
@@ -553,7 +589,7 @@ export default function ChatPage({
 
   const normalizedNickname = normalizeTr(nickname);
   const activeRoomLabel =
-    selectedRoom === GENERAL_ROOM ? GENERAL_ROOM_LABEL : `${selectedRoom} Odası`;
+    selectedRoom === GENERAL_ROOM ? GENERAL_ROOM_LABEL : `${selectedRoom} Gönüllü Odası`;
   const messagePlaceholder =
     selectedRoom === GENERAL_ROOM
       ? 'Türkiye Geneli odasına mesaj yazın... (Göndermek için Enter)'
@@ -566,7 +602,6 @@ export default function ChatPage({
         ? 'font-semibold text-[#D97706]'
         : 'text-slate-500';
 
-  // Mesajları gün ayırıcıları ile grupla
   const timelineItems = useMemo(() => {
     const items = [];
     let previousDateKey = '';
@@ -588,7 +623,7 @@ export default function ChatPage({
       {/* Üst Başlık */}
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-[#F0F9FF] px-3 py-1 text-xs font-semibold text-[#0284C7]">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-bold text-[#087E8B]">
             <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Gönüllü İletişim Ağı</span>
           </div>
@@ -597,13 +632,13 @@ export default function ChatPage({
           </h1>
           <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-600">
             Türkiye geneli veya ilinize özel sohbet odalarında yakındaki
-            gönüllülerle mama paylaşımı, nöbet ve acil durum koordinasyonu yapın.
+            gönüllülerle besleme nöbeti, mama paylaşımı ve klinik ulaşım koordinasyonu yapın.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {isAdmin && (
-            <span className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-amber-200 bg-[#FFFBEB] px-3 py-1.5 text-xs font-bold text-[#D97706]">
+            <span className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-amber-200 bg-[#FFFBEB] px-3 py-1.5 text-xs font-bold text-[#B45309]">
               <ShieldCheck className="h-4 w-4" aria-hidden="true" />
               <span>Yönetici Moderasyonu Aktif</span>
             </span>
@@ -612,14 +647,14 @@ export default function ChatPage({
             className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
               isPageVisible
                 ? 'border-green-200 bg-[#F0FDF4] text-[#15803D]'
-                : 'border-slate-200 bg-slate-100 text-slate-600'
+                : 'border-slate-200 bg-white text-slate-600'
             }`}
             aria-live="polite"
           >
             {isPageVisible ? (
               <>
                 <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Canlı (6 sn)</span>
+                <span>Canlı Güncelleme (6 sn)</span>
               </>
             ) : (
               <>
@@ -631,55 +666,56 @@ export default function ChatPage({
         </div>
       </div>
 
-      {/* Mobil / Tablet Oda Seçici */}
+      {/* Mobil / Tablet Oda Seçici (Beyaz Arka Plan, Koyu Okunaklı Metin) */}
       <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-card lg:hidden">
         <label
           htmlFor={roomSelectId}
-          className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500"
+          className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-600"
         >
-          <MapPin className="h-3.5 w-3.5 text-[#0284C7]" aria-hidden="true" />
+          <MapPin className="h-3.5 w-3.5 text-[#087E8B]" aria-hidden="true" />
           <span>Sohbet Odası Seçin</span>
         </label>
-        <div className="flex items-center gap-2">
-          <select
-            id={roomSelectId}
-            value={selectedRoom}
-            disabled={loadingCities}
-            onChange={(event) => handleRoomChange(event.target.value)}
-            className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-sm font-semibold text-slate-900 transition-colors focus:border-[#0284C7] focus:bg-white focus:outline-none disabled:cursor-wait disabled:opacity-60"
-          >
-            <option value={GENERAL_ROOM}>🌍 {GENERAL_ROOM_LABEL}</option>
-            <optgroup label="81 İl Odaları">
-              {cities.map((city) => (
-                <option key={city} value={city}>
-                  {city}
-                </option>
-              ))}
-            </optgroup>
-          </select>
-        </div>
+        <select
+          id={roomSelectId}
+          value={selectedRoom}
+          disabled={loadingCities}
+          onChange={(event) => handleRoomChange(event.target.value)}
+          className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-900 transition-colors focus:border-[#087E8B] focus:bg-white focus:outline-none disabled:cursor-wait disabled:opacity-60"
+        >
+          <option value={GENERAL_ROOM} className="bg-white text-slate-900">
+            🌍 {GENERAL_ROOM_LABEL}
+          </option>
+          <optgroup label="81 İl Odaları" className="bg-white text-slate-900">
+            {orderedCities.map((city) => (
+              <option key={city} value={city} className="bg-white text-slate-900">
+                {city}
+              </option>
+            ))}
+          </optgroup>
+        </select>
       </div>
 
-      {/* Ana İki Sütunlu Sohbet Alanı */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Masaüstü Oda Listesi (Sol Kenar Çubuğu) */}
+      {/* Ana İki Kolonlu Sohbet Düzeni: Sol %30 (bg-white) | Sağ %70 (bg-white) */}
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-stretch">
+        {/* SOL KOLON (%30): Beyaz Arka Planlı Sohbet Odaları Paneli */}
         <aside
           aria-label="Sohbet odaları"
-          className="hidden flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card lg:col-span-4 lg:flex lg:h-[calc(100vh-15rem)] lg:min-h-[540px] lg:max-h-[760px] xl:col-span-3"
+          className="hidden flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card lg:flex lg:h-[620px] lg:w-[30%] lg:shrink-0"
         >
-          <div className="border-b border-slate-200 p-4">
+          <div className="border-b border-slate-200 bg-white p-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-extrabold tracking-tight text-slate-900">
                 Sohbet Odaları
               </h2>
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
-                {cities.length > 0 ? `${cities.length + 1} oda` : '—'}
+              <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
+                {cities.length > 0 ? `${cities.length + 1} oda` : '81 İl'}
               </span>
             </div>
 
+            {/* Beyaz Arama Kutusu */}
             <div className="relative mt-3">
               <label htmlFor={roomSearchId} className="sr-only">
-                İl odası ara
+                Oda ara
               </label>
               <Search
                 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
@@ -691,15 +727,15 @@ export default function ChatPage({
                 value={roomSearch}
                 onChange={(event) => setRoomSearch(event.target.value)}
                 maxLength={60}
-                placeholder="İl ara..."
-                className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-9 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#0284C7] focus:bg-white focus:outline-none"
+                placeholder="Oda ara (İl, ilçe...)"
+                className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white pl-9 pr-9 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#087E8B] focus:bg-white focus:outline-none"
               />
               {roomSearch && (
                 <button
                   type="button"
                   onClick={() => setRoomSearch('')}
-                  aria-label="İl aramasını temizle"
-                  className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-200/70 hover:text-slate-700"
+                  aria-label="Oda aramasını temizle"
+                  className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -709,34 +745,36 @@ export default function ChatPage({
 
           <nav
             aria-label="İl sohbet odaları listesi"
-            className="flex-1 overflow-y-auto p-2.5"
+            className="flex-1 overflow-y-auto bg-white p-2.5"
           >
-            {/* Türkiye Geneli Odası (Sabit Üstte) */}
-            <button
-              type="button"
-              onClick={() => handleRoomChange(GENERAL_ROOM)}
-              aria-current={selectedRoom === GENERAL_ROOM ? 'true' : undefined}
-              className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors ${
-                selectedRoom === GENERAL_ROOM
-                  ? 'bg-[#F0F9FF] text-[#0284C7] ring-1 ring-inset ring-sky-200'
-                  : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900'
-              }`}
-            >
-              <span
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+            {/* Türkiye Geneli Odası */}
+            {showGeneralInList && (
+              <button
+                type="button"
+                onClick={() => handleRoomChange(GENERAL_ROOM)}
+                aria-current={selectedRoom === GENERAL_ROOM ? 'true' : undefined}
+                className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-r-xl px-3 py-2.5 text-left text-sm transition-all ${
                   selectedRoom === GENERAL_ROOM
-                    ? 'bg-[#0284C7] text-white'
-                    : 'bg-slate-100 text-slate-500'
+                    ? 'border-l-4 border-[#0B3954] bg-teal-50/90 font-extrabold text-[#0B3954]'
+                    : 'border-l-4 border-transparent font-semibold text-slate-800 hover:bg-slate-50 hover:text-slate-950'
                 }`}
               >
-                <Globe className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <span className="truncate">{GENERAL_ROOM_LABEL}</span>
-            </button>
+                <span
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                    selectedRoom === GENERAL_ROOM
+                      ? 'bg-[#0B3954] text-white'
+                      : 'bg-slate-100 text-slate-600'
+                  }`}
+                >
+                  <Globe className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <span className="truncate">{GENERAL_ROOM_LABEL}</span>
+              </button>
+            )}
 
             <div className="my-2.5 flex items-center gap-2 px-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                81 İl Odaları
+                İl Odaları
               </span>
               <span className="h-px flex-1 bg-slate-100" />
             </div>
@@ -750,9 +788,9 @@ export default function ChatPage({
                   />
                 ))}
               </div>
-            ) : filteredCities.length === 0 ? (
+            ) : filteredCities.length === 0 && !showGeneralInList ? (
               <p className="px-3 py-6 text-center text-xs font-medium text-slate-500">
-                &ldquo;{debouncedRoomSearch.trim()}&rdquo; ile eşleşen il
+                &ldquo;{debouncedRoomSearch.trim()}&rdquo; ile eşleşen oda
                 bulunamadı.
               </p>
             ) : (
@@ -765,15 +803,15 @@ export default function ChatPage({
                         type="button"
                         onClick={() => handleRoomChange(city)}
                         aria-current={isActive ? 'true' : undefined}
-                        className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors ${
+                        className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-r-xl px-3 py-2 text-left text-sm transition-all ${
                           isActive
-                            ? 'bg-[#F0F9FF] font-semibold text-[#0284C7] ring-1 ring-inset ring-sky-200'
-                            : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900'
+                            ? 'border-l-4 border-[#0B3954] bg-teal-50/90 font-extrabold text-[#0B3954]'
+                            : 'border-l-4 border-transparent font-medium text-slate-800 hover:bg-slate-50 hover:text-slate-950'
                         }`}
                       >
                         <MapPin
                           className={`h-4 w-4 shrink-0 ${
-                            isActive ? 'text-[#0284C7]' : 'text-slate-400'
+                            isActive ? 'text-[#087E8B]' : 'text-slate-400'
                           }`}
                           aria-hidden="true"
                         />
@@ -787,15 +825,15 @@ export default function ChatPage({
           </nav>
         </aside>
 
-        {/* Sağ Mesajlaşma Paneli */}
+        {/* SAĞ KOLON (%70): Beyaz Arka Planlı Aktif Sohbet Odası Kartı */}
         <section
           aria-label={`${activeRoomLabel} mesajları`}
-          className="flex h-[calc(100vh-19rem)] min-h-[480px] max-h-[760px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card lg:col-span-8 lg:h-[calc(100vh-15rem)] lg:min-h-[540px] xl:col-span-9"
+          className="flex h-[560px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card lg:h-[620px] lg:w-[70%]"
         >
-          {/* Oda Üst Çubuğu */}
+          {/* Oda Üst Başlığı ve Çevrimiçi Gönüllü Sayısı */}
           <header className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3.5 sm:px-5">
             <div className="flex min-w-0 items-center gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-sky-200 bg-[#F0F9FF] text-[#0284C7]">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-teal-200 bg-teal-50 text-[#0B3954]">
                 {selectedRoom === GENERAL_ROOM ? (
                   <Globe className="h-5 w-5" aria-hidden="true" />
                 ) : (
@@ -803,9 +841,19 @@ export default function ChatPage({
                 )}
               </span>
               <div className="min-w-0">
-                <h2 className="truncate text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
-                  {activeRoomLabel}
-                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="truncate text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
+                    {activeRoomLabel}
+                  </h2>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-[#15803D]">
+                    <span
+                      className="h-2 w-2 rounded-full bg-[#15803D]"
+                      aria-hidden="true"
+                    />
+                    <Users className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>{onlineVolunteerCount} çevrimiçi</span>
+                  </span>
+                </div>
                 <p className="truncate text-xs font-medium text-slate-500">
                   {loadingMessages
                     ? 'Mesajlar yükleniyor...'
@@ -823,7 +871,7 @@ export default function ChatPage({
             >
               <RefreshCw
                 className={`h-4 w-4 ${
-                  isRefreshing ? 'animate-spin text-[#0284C7]' : 'text-slate-500'
+                  isRefreshing ? 'animate-spin text-[#087E8B]' : 'text-slate-500'
                 }`}
                 aria-hidden="true"
               />
@@ -831,15 +879,32 @@ export default function ChatPage({
             </button>
           </header>
 
-          {/* Mesaj Akışı */}
-          <div className="relative flex-1 overflow-hidden bg-[#F8FAFC]">
+          {/* Yalnızca Sokak Hayvanları ve Klinik Teyit Uyarısını İçeren Sarı Sabit Duyuru Bandı */}
+          <div
+            role="note"
+            className="flex items-start gap-2.5 border-b border-amber-200 bg-[#FFFBEB] px-4 py-2.5 text-xs text-[#92400E] sm:px-5"
+          >
+            <Megaphone
+              className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]"
+              aria-hidden="true"
+            />
+            <p className="leading-relaxed">
+              <strong className="font-extrabold">Sabit Duyuru:</strong> Sokak
+              hayvanları tedavi ve mama dayanışmasında kişisel IBAN paylaşımı
+              yapılmaz; maddi destek öncesinde lütfen ilgili veteriner kliniğini
+              arayarak doğrudan teyit ediniz.
+            </p>
+          </div>
+
+          {/* Avatarlı / Rozetli Okunaklı Mesaj Akışı */}
+          <div className="relative flex-1 overflow-hidden bg-slate-50/50">
             <div
               ref={messagesContainerRef}
               onScroll={handleMessagesScroll}
               role="log"
               aria-live="polite"
               aria-relevant="additions"
-              className="h-full overflow-y-auto px-4 py-4 sm:px-6"
+              className="h-full overflow-y-auto px-4 py-4 sm:px-5"
             >
               {loadingMessages ? (
                 <ChatMessageSkeleton />
@@ -858,21 +923,21 @@ export default function ChatPage({
                   <EmptyState
                     icon={MessageCircle}
                     title="Bu odada henüz mesaj yok"
-                    description={`${activeRoomLabel} için ilk mesajı siz yazın; yakındaki gönüllülerle mama, su veya acil durum bilgisi paylaşın.`}
+                    description={`${activeRoomLabel} için ilk mesajı siz yazın; yakındaki gönüllülerle mama, su veya klinik ulaşım bilgisi paylaşın.`}
                     actionLabel="İlk Mesajı Yaz"
                     onAction={() => messageInputRef.current?.focus()}
                   />
                 </div>
               ) : (
-                <div className="flex flex-col gap-3" data-tick={nowTick}>
+                <div className="flex flex-col gap-3.5" data-tick={nowTick}>
                   {timelineItems.map((item) => {
                     if (item.type === 'date') {
                       return (
                         <div
                           key={item.key}
-                          className="my-2 flex items-center justify-center"
+                          className="my-1.5 flex items-center justify-center"
                         >
-                          <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-600 shadow-sm">
+                          <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-bold text-slate-600 shadow-sm">
                             {item.label}
                           </span>
                         </div>
@@ -884,6 +949,7 @@ export default function ChatPage({
                       sentMessageIds.has(msg.id) ||
                       (normalizedNickname.length >= MIN_NICKNAME_LENGTH &&
                         normalizeTr(msg.sender_name) === normalizedNickname);
+                    const avatar = getAvatarMeta(msg.sender_name);
                     const clockTime = formatClockTime(msg.created_at);
                     const relativeTime = formatRelativeTime(
                       msg.created_at,
@@ -893,67 +959,83 @@ export default function ChatPage({
                     return (
                       <article
                         key={item.key}
-                        className={`flex flex-col ${
-                          isOwn ? 'items-end' : 'items-start'
+                        className={`flex items-start gap-2.5 ${
+                          isOwn ? 'flex-row-reverse' : 'flex-row'
                         }`}
                       >
-                        {/* Gönderen Adı & Zaman */}
-                        <div
-                          className={`mb-1 flex items-center gap-2 px-1 text-xs ${
-                            isOwn ? 'flex-row-reverse' : 'flex-row'
+                        {/* Avatar */}
+                        <span
+                          aria-hidden="true"
+                          className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ${
+                            isOwn
+                              ? 'bg-[#0B3954] text-white'
+                              : avatar.colorClass
                           }`}
                         >
-                          <span
-                            className={`max-w-[200px] truncate font-bold ${
-                              isOwn ? 'text-[#15803D]' : 'text-slate-800'
-                            }`}
-                          >
-                            {msg.sender_name}
-                            {isOwn && (
-                              <span className="ml-1 font-medium text-slate-500">
-                                (Siz)
-                              </span>
-                            )}
-                          </span>
-                          <time
-                            dateTime={msg.created_at || undefined}
-                            title={formatDateTime(msg.created_at)}
-                            className="shrink-0 text-[11px] font-medium text-slate-500"
-                          >
-                            {clockTime ? `${clockTime} · ` : ''}
-                            {relativeTime}
-                          </time>
-                        </div>
+                          {avatar.initials}
+                        </span>
 
-                        {/* Mesaj Balonu + Yönetici Silme Butonu */}
                         <div
-                          className={`flex max-w-[88%] items-end gap-1.5 sm:max-w-[75%] ${
-                            isOwn ? 'flex-row-reverse' : 'flex-row'
+                          className={`flex max-w-[84%] flex-col sm:max-w-[75%] ${
+                            isOwn ? 'items-end' : 'items-start'
                           }`}
                         >
                           <div
-                            className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm ${
-                              isOwn
-                                ? 'rounded-br-md bg-[#15803D] text-white'
-                                : 'rounded-bl-md border border-slate-200 bg-white text-slate-900'
+                            className={`mb-1 flex flex-wrap items-center gap-1.5 text-xs ${
+                              isOwn ? 'flex-row-reverse' : 'flex-row'
                             }`}
                           >
-                            <p className="whitespace-pre-wrap break-words">
-                              {msg.message}
-                            </p>
+                            <span className="max-w-[200px] truncate font-bold text-slate-900">
+                              {msg.sender_name}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                isOwn
+                                  ? 'bg-teal-50 text-[#087E8B]'
+                                  : 'bg-slate-100 text-slate-600'
+                              }`}
+                            >
+                              {isOwn ? 'Siz' : 'Gönüllü'}
+                            </span>
+                            <time
+                              dateTime={msg.created_at || undefined}
+                              title={formatDateTime(msg.created_at)}
+                              className="shrink-0 text-[11px] font-medium text-slate-400"
+                            >
+                              {clockTime ? `${clockTime} · ` : ''}
+                              {relativeTime}
+                            </time>
                           </div>
 
-                          {isAdmin && (
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget(msg)}
-                              aria-label={`${msg.sender_name} kullanıcısının mesajını sil`}
-                              title="Uygunsuz mesajı sil"
-                              className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-[#FEF2F2] hover:text-[#DC2626]"
+                          <div
+                            className={`flex items-center gap-1.5 ${
+                              isOwn ? 'flex-row-reverse' : 'flex-row'
+                            }`}
+                          >
+                            <div
+                              className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm ${
+                                isOwn
+                                  ? 'rounded-tr-sm bg-[#0B3954] text-white'
+                                  : 'rounded-tl-sm border border-slate-200 bg-white text-slate-900'
+                              }`}
                             >
-                              <Trash2 className="h-4 w-4" aria-hidden="true" />
-                            </button>
-                          )}
+                              <p className="whitespace-pre-wrap break-words">
+                                {msg.message}
+                              </p>
+                            </div>
+
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTarget(msg)}
+                                aria-label={`${msg.sender_name} kullanıcısının mesajını sil`}
+                                title="Uygunsuz mesajı sil"
+                                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-[#FEF2F2] hover:text-[#DC2626]"
+                              >
+                                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
                         </div>
                       </article>
                     );
@@ -962,37 +1044,33 @@ export default function ChatPage({
               )}
             </div>
 
-            {/* Yukarı kaydırıldığında yeni mesaj uyarısı */}
             {hasUnreadBelow && (
               <button
                 type="button"
                 onClick={() => scrollToBottom('smooth')}
-                className="absolute bottom-3 left-1/2 inline-flex min-h-[44px] -translate-x-1/2 items-center gap-1.5 rounded-full bg-[#0284C7] px-4 py-2 text-xs font-bold text-white shadow-lg transition-transform hover:scale-[1.02] hover:bg-sky-700"
+                className="absolute bottom-3 left-1/2 inline-flex min-h-[42px] -translate-x-1/2 items-center gap-1.5 rounded-full bg-[#0B3954] px-4 py-2 text-xs font-bold text-white shadow-lg transition-transform hover:scale-[1.02]"
               >
                 <ArrowDown className="h-4 w-4" aria-hidden="true" />
                 <span>
-                  {unreadCount > 1
-                    ? `${unreadCount} yeni mesaj`
-                    : 'Yeni mesaj var'}
+                  {unreadCount > 1 ? `${unreadCount} yeni mesaj` : 'Yeni mesaj var'}
                 </span>
               </button>
             )}
           </div>
 
-          {/* Alt Mesaj Gönderme Formu */}
+          {/* Alt Beyaz Mesaj Yazma Kutusu + Koyu Petrol Mavisi Gönder Butonu */}
           <form
             onSubmit={handleSendMessage}
             noValidate
             className="border-t border-slate-200 bg-white p-3.5 sm:p-4"
           >
-            {/* Gönüllü Takma Adı */}
-            <div className="mb-2.5 flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+            <div className="mb-2.5 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
               <label
                 htmlFor={nicknameId}
                 className="flex shrink-0 items-center gap-1.5 text-xs font-bold text-slate-700"
               >
                 <User className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-                <span>Takma Adınız</span>
+                <span>Gönüllü Adınız</span>
               </label>
               <div className="flex-1 sm:max-w-xs">
                 <input
@@ -1004,16 +1082,13 @@ export default function ChatPage({
                   autoComplete="nickname"
                   placeholder="Örn: Ayşe K. veya PatiDostu"
                   aria-invalid={Boolean(nicknameError)}
-                  className={`min-h-[44px] w-full rounded-xl border px-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:bg-white focus:outline-none ${
+                  className={`min-h-[44px] w-full rounded-xl border bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:bg-white focus:outline-none ${
                     nicknameError
-                      ? 'border-red-300 bg-[#FEF2F2] focus:border-[#DC2626]'
-                      : 'border-slate-200 bg-slate-50/70 focus:border-[#15803D]'
+                      ? 'border-red-300 focus:border-[#DC2626]'
+                      : 'border-slate-200 focus:border-[#087E8B]'
                   }`}
                 />
               </div>
-              <span className="hidden text-[11px] font-medium text-slate-400 md:inline">
-                Tarayıcınızda hatırlanır
-              </span>
             </div>
 
             {nicknameError && (
@@ -1026,8 +1101,7 @@ export default function ChatPage({
               </p>
             )}
 
-            {/* Mesaj Giriş Kutusu + Gönder Butonu */}
-            <div className="flex items-end gap-2">
+            <div className="flex items-end gap-2.5">
               <div className="flex-1">
                 <label htmlFor={messageId} className="sr-only">
                   Mesajınız
@@ -1043,10 +1117,10 @@ export default function ChatPage({
                   disabled={isSubmitting}
                   placeholder={messagePlaceholder}
                   aria-invalid={Boolean(formError)}
-                  className={`block min-h-[56px] max-h-36 w-full resize-y rounded-xl border px-3.5 py-2.5 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 transition-colors focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
+                  className={`block min-h-[52px] max-h-32 w-full resize-y rounded-xl border bg-white px-3.5 py-2.5 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 transition-colors focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
                     formError
-                      ? 'border-red-300 bg-[#FEF2F2] focus:border-[#DC2626]'
-                      : 'border-slate-200 bg-slate-50/70 focus:border-[#15803D]'
+                      ? 'border-red-300 focus:border-[#DC2626]'
+                      : 'border-slate-200 focus:border-[#087E8B]'
                   }`}
                 />
               </div>
@@ -1055,23 +1129,20 @@ export default function ChatPage({
                 type="submit"
                 disabled={isSubmitting}
                 aria-label="Mesajı gönder"
-                className="inline-flex min-h-[56px] min-w-[56px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#15803D] px-4 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#166534] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 sm:px-5"
+                className="inline-flex min-h-[52px] min-w-[52px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0B3954] px-5 text-sm font-extrabold text-white shadow-sm transition-colors hover:bg-[#082C41] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isSubmitting ? (
                   <Loader2
-                    className="h-5 w-5 animate-spin"
+                    className="h-4 w-4 animate-spin"
                     aria-hidden="true"
                   />
                 ) : (
                   <Send className="h-4 w-4" aria-hidden="true" />
                 )}
-                <span className="hidden sm:inline">
-                  {isSubmitting ? 'Gönderiliyor' : 'Gönder'}
-                </span>
+                <span>Gönder</span>
               </button>
             </div>
 
-            {/* Alt Bilgi & Karakter Sayacı */}
             <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
               <div className="min-w-0">
                 {formError ? (

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Bird,
   Building2,
   Check,
   Clock,
@@ -16,6 +17,7 @@ import {
   Siren,
   Stethoscope,
   Trash2,
+  Trees,
   X,
 } from 'lucide-react';
 import EmptyState from '../components/EmptyState';
@@ -28,10 +30,35 @@ import {
   extractErrorMessage,
   fetchDistricts,
   fetchVets,
+  fetchWildlifeEmergencies,
 } from '../services/api';
 import { toTelHref } from '../utils/formatters';
 
 const VETS_PER_PAGE = 9;
+
+const FALLBACK_WILDLIFE_LINES = [
+  {
+    id: 'dkmp',
+    organization_name: 'DKMP Yaban Hayatı İhbar Hattı',
+    shortLabel: 'DKMP Direkt Hat',
+    phone_number: '0312 207 50 00',
+    category: 'dkmp',
+  },
+  {
+    id: 'yaban_kurtarma',
+    organization_name: 'DKMP 112 Yaban Hayatı Kurtarma',
+    shortLabel: '112 Yaban Ekibi',
+    phone_number: '112',
+    category: 'yaban_kurtarma',
+  },
+  {
+    id: 'kus_acil',
+    organization_name: 'Kuş & Karga Acil Danışma',
+    shortLabel: 'Kuş Acil',
+    phone_number: '0212 473 70 70',
+    category: 'kus_acil',
+  },
+];
 
 function getInitialFilters(defaultCity = '', defaultDistrict = '') {
   return {
@@ -72,9 +99,24 @@ export default function VetContactsPage({
   const [copiedKey, setCopiedKey] = useState('');
   const [deleteTargetVet, setDeleteTargetVet] = useState(null);
   const [deletingVetId, setDeletingVetId] = useState(null);
+  const [wildlifeLines, setWildlifeLines] = useState(FALLBACK_WILDLIFE_LINES);
   const copyTimerRef = useRef(null);
 
   const debouncedSearch = useDebounce(filters.q, 300);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchWildlifeEmergencies({}, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted && Array.isArray(data?.items) && data.items.length > 0) {
+          setWildlifeLines(data.items.slice(0, 3));
+        }
+      })
+      .catch(() => {
+        // Yedek numaralar gösterilmeye devam eder
+      });
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -367,6 +409,56 @@ export default function VetContactsPage({
         </div>
       </section>
 
+      {/* Küçük, Düzenli Ek Bilgi Kartı: Kuş, Karga ve Yaban Canlıları Doğrudan İletişim */}
+      <aside
+        aria-label="Kuş ve yaban canlıları ek iletişim bilgisi"
+        className="rounded-2xl border border-slate-200 bg-white p-4 shadow-card sm:px-5"
+      >
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-start gap-3">
+            <span
+              className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-teal-200 bg-teal-50 text-[#087E8B]"
+              aria-hidden="true"
+            >
+              <Bird className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-slate-900">
+                Ek Bilgi: Yaralı Kuş, Karga ve Yaban Canlıları Doğrudan Hatları
+              </h3>
+              <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                Kedi ve köpek dışındaki yaralı kuş, kirpi veya kaplumbağa vakalarında belediye santraline ek olarak doğrudan ilgili birimlere ulaşabilirsiniz:
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+            {wildlifeLines.map((line) => {
+              const label =
+                line.category === 'dkmp'
+                  ? 'DKMP'
+                  : line.category === 'kus_acil'
+                    ? 'Kuş Acil'
+                    : 'Yaban Kurtarma';
+              const LineIcon = line.category === 'kus_acil' ? Bird : Trees;
+              const href = toTelHref(line.phone_number) || 'tel:112';
+              return (
+                <a
+                  key={line.id || line.category}
+                  href={href}
+                  title={`${line.organization_name} (${line.phone_number})`}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-[#0B3954] transition-colors hover:border-[#087E8B] hover:bg-teal-50"
+                >
+                  <LineIcon className="h-3.5 w-3.5 shrink-0 text-[#087E8B]" aria-hidden="true" />
+                  <span>{label}:</span>
+                  <span className="font-extrabold text-[#087E8B]">{line.phone_number}</span>
+                </a>
+              );
+            })}
+          </div>
+        </div>
+      </aside>
+
       {/* İl / İlçe / Arama Filtre Çubuğu */}
       <section
         aria-label="Belediye veterineri filtreleri"
@@ -389,7 +481,7 @@ export default function VetContactsPage({
               maxLength={100}
               onChange={(event) => handleFilterChange('q', event.target.value)}
               placeholder="Kurum adı, telefon, ilçe veya adres ara..."
-              className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-11 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#0284C7] focus:bg-white focus:outline-none"
+              className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white pl-10 pr-11 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#0284C7] focus:bg-white focus:outline-none"
             />
             {filters.q && (
               <button
@@ -417,7 +509,7 @@ export default function VetContactsPage({
               value={filters.city}
               disabled={loadingCities}
               onChange={(event) => handleFilterChange('city', event.target.value)}
-              className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-8 text-sm font-medium text-slate-800 transition-colors focus:border-[#0284C7] focus:bg-white focus:outline-none disabled:cursor-wait disabled:opacity-60"
+              className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white pl-10 pr-8 text-sm font-medium text-slate-900 transition-colors focus:border-[#0284C7] focus:bg-white focus:outline-none disabled:cursor-wait disabled:opacity-60"
             >
               <option value="">
                 {loadingCities ? 'İller yükleniyor...' : 'Tüm İller (81 İl)'}
@@ -440,7 +532,7 @@ export default function VetContactsPage({
               value={filters.district}
               disabled={!filters.city || loadingDistricts}
               onChange={(event) => handleFilterChange('district', event.target.value)}
-              className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 pr-8 text-sm font-medium text-slate-800 transition-colors focus:border-[#0284C7] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+              className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3.5 pr-8 text-sm font-medium text-slate-900 transition-colors focus:border-[#0284C7] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
             >
               <option value="">
                 {!filters.city

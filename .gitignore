@@ -6,6 +6,7 @@ __pycache__/
 *$py.class
 *.sqlite3
 *.db
+backend/instance/uploads/
 
 # Ortam Degiskenleri (Asla GitHub'a yuklenmez)
 .env

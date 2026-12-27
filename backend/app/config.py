@@ -63,7 +63,10 @@ class Config:
     ADMIN_TOKEN_MAX_AGE = int(os.getenv("ADMIN_TOKEN_MAX_AGE", "86400"))
     AUTH_TOKEN_MAX_AGE = int(os.getenv("AUTH_TOKEN_MAX_AGE", str(ADMIN_TOKEN_MAX_AGE)))
     PERMANENT_SESSION_LIFETIME = timedelta(seconds=AUTH_TOKEN_MAX_AGE)
-    MAX_CONTENT_LENGTH = 1 * 1024 * 1024  # 1 MB istek boyutu sınırı
+    MAX_CONTENT_LENGTH = 5 * 1024 * 1024  # 5 MB toplam istek boyutu sınırı (fotoğraf yükleme dahil)
+    MAX_IMAGE_UPLOAD_BYTES = 4 * 1024 * 1024  # 4 MB tekil fotoğraf boyutu sınırı
+    UPLOAD_FOLDER = os.getenv("UPLOAD_FOLDER", str(BASE_DIR / "instance" / "uploads"))
+    ALLOWED_IMAGE_EXTENSIONS = ("jpg", "jpeg", "png", "webp")
 
     RATELIMIT_STORAGE_URI = os.getenv("RATELIMIT_STORAGE_URI", "memory://")
     RATELIMIT_HEADERS_ENABLED = True

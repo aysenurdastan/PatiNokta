@@ -1,11 +1,18 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Bird,
+  BookOpen,
+  Cat,
+  Dog,
   Loader2,
   PawPrint,
+  Plus,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   Trash2,
+  Turtle,
 } from 'lucide-react';
 import AddPointModal from './components/AddPointModal';
 import AdminLoginModal from './components/AdminLoginModal';
@@ -58,6 +65,14 @@ const INITIAL_FILTERS = {
 
 const POINTS_PER_PAGE = 9;
 
+const QUICK_CARE_SPECIES = [
+  { id: 'kedi', label: 'Kedi', icon: Cat },
+  { id: 'kopek', label: 'Köpek', icon: Dog },
+  { id: 'kus_karga', label: 'Kuş & Karga', icon: Bird },
+  { id: 'kirpi', label: 'Kirpi', icon: Sparkles },
+  { id: 'kaplumbaga', label: 'Kaplumbağa', icon: Turtle },
+];
+
 export default function App() {
   const [activeTab, setActiveTab] = useState('points');
   const [filters, setFilters] = useState(INITIAL_FILTERS);
@@ -97,6 +112,7 @@ export default function App() {
   const [pollsPrefill, setPollsPrefill] = useState({ city: '', district: '', title: '' });
   const [vetsPrefill, setVetsPrefill] = useState({ city: '', district: '' });
   const [chatTargetCity, setChatTargetCity] = useState('');
+  const [guideSpeciesTarget, setGuideSpeciesTarget] = useState('all');
 
   const [toast, setToast] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
@@ -607,6 +623,11 @@ export default function App() {
     showToast('Bu cihazdaki gönüllü katkı sayacı sıfırlandı.', 'info');
   }, [showToast]);
 
+  const handleOpenGuideForSpecies = useCallback((speciesId) => {
+    setGuideSpeciesTarget(speciesId || 'all');
+    setActiveTab('guides');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
   const handleRefreshStats = useCallback(() => {
     fetchStats()
       .then((data) => setStats(data))
@@ -687,7 +708,7 @@ export default function App() {
   );
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-slate-900">
+    <div className="patinokta-mesh-bg flex min-h-screen flex-col text-slate-900">
       <Navbar
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
@@ -728,18 +749,29 @@ export default function App() {
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={handleRefresh}
-                disabled={loadingPoints}
-                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 self-start rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-card transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 sm:self-auto"
-              >
-                <RefreshCw
-                  className={`h-4 w-4 ${loadingPoints ? 'animate-spin text-[#15803D]' : 'text-slate-500'}`}
-                  aria-hidden="true"
-                />
-                <span>Listeyi Yenile</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+                <button
+                  type="button"
+                  onClick={handleRefresh}
+                  disabled={loadingPoints}
+                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-4 py-2 text-sm font-semibold text-slate-700 shadow-card transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <RefreshCw
+                    className={`h-4 w-4 ${loadingPoints ? 'animate-spin text-[#087E8B]' : 'text-slate-500'}`}
+                    aria-hidden="true"
+                  />
+                  <span>Listeyi Yenile</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleNewPointClick}
+                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#15803D] px-4 py-2 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#166534]"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <span>Yeni Besleme Noktası</span>
+                </button>
+              </div>
             </div>
 
             {/* 4 Özet İstatistik Kartı */}
@@ -878,17 +910,66 @@ export default function App() {
 
         {activeTab === 'guides' && (
           <Suspense fallback={<SkeletonCard count={4} ariaLabel="Bakım ve beslenme rehberi yükleniyor" />}>
-            <GuidesPage onNavigateToVets={() => handleSelectTab('vets')} />
+            <GuidesPage
+              initialSpecies={guideSpeciesTarget}
+              onSelectSpecies={setGuideSpeciesTarget}
+              onNavigateToVets={() => handleSelectTab('vets')}
+            />
           </Suspense>
         )}
+
+        {/* Alt Hızlı Erişim Çubuğu: 5 Hayvan Türü Bakım & İlk Yardım Rehberi */}
+        <section
+          aria-label="Bakım rehberi hızlı tür erişimi"
+          className="mt-10 rounded-2xl border border-teal-200/70 bg-white/90 p-4 shadow-card backdrop-blur-sm sm:px-5"
+        >
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0B3954] text-[#FFB703]">
+                <BookOpen className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#0B3954] sm:text-sm">
+                  Bakım &amp; Beslenme Rehberi Hızlı Erişim
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Sokaktaki dostlarımız için türe göre ilk yardım ve güvenli beslenme kılavuzunu inceleyin:
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {QUICK_CARE_SPECIES.map((sp) => {
+                const SpIcon = sp.icon;
+                const isCurrent =
+                  activeTab === 'guides' && guideSpeciesTarget === sp.id;
+                return (
+                  <button
+                    key={sp.id}
+                    type="button"
+                    onClick={() => handleOpenGuideForSpecies(sp.id)}
+                    className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition-all ${
+                      isCurrent
+                        ? 'border-[#0B3954] bg-[#0B3954] text-[#FFB703] shadow-sm'
+                        : 'border-slate-200 bg-white text-slate-800 hover:border-[#087E8B] hover:bg-teal-50/60 hover:text-[#0B3954]'
+                    }`}
+                  >
+                    <SpIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{sp.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </section>
       </main>
 
-      <footer className="mt-12 border-t border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
-          <p className="font-medium text-slate-600">
+      <footer className="mt-8 border-t border-slate-200/80 bg-[#0B3954] text-slate-200">
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs sm:flex-row sm:px-6 lg:px-8">
+          <p className="font-semibold text-white">
             PatiNokta · Sokak Hayvanları İçin Gönüllü Dayanışma Platformu
           </p>
-          <p>
+          <p className="text-teal-100/85">
             Besleme durumları her {stats?.feeding_reset_hours ?? 12} saatte bir
             otomatik olarak güncellenir.
           </p>

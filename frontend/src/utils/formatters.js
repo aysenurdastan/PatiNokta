@@ -111,17 +111,58 @@ export function stripHtmlTags(value) {
 export const ANIMAL_TYPE_META = {
   kedi: {
     label: 'Kedi',
+    emoji: '🐱',
+    isWildlife: false,
     badgeClass: 'bg-sky-50 text-sky-800 border-sky-200',
   },
   kopek: {
     label: 'Köpek',
+    emoji: '🐶',
+    isWildlife: false,
     badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
   },
   karma: {
     label: 'Kedi & Köpek',
+    emoji: '🐾',
+    isWildlife: false,
     badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   },
+  kus_karga: {
+    label: 'Kuş & Karga',
+    emoji: '🐦‍⬛',
+    isWildlife: true,
+    badgeClass: 'bg-teal-50 text-[#0B3954] border-teal-200',
+  },
+  kirpi: {
+    label: 'Kirpi',
+    emoji: '🦔',
+    isWildlife: true,
+    badgeClass: 'bg-amber-50 text-amber-900 border-amber-200',
+  },
+  kaplumbaga: {
+    label: 'Kaplumbağa',
+    emoji: '🐢',
+    isWildlife: true,
+    badgeClass: 'bg-emerald-50 text-emerald-900 border-emerald-200',
+  },
+  diger_yaban: {
+    label: 'Diğer Yaban Hayatı',
+    emoji: '🦌',
+    isWildlife: true,
+    badgeClass: 'bg-cyan-50 text-[#0B3954] border-cyan-200',
+  },
 };
+
+export function getPollAnimalMeta(animalType) {
+  return (
+    ANIMAL_TYPE_META[animalType] || {
+      label: 'Sokak Hayvanı',
+      emoji: '🐾',
+      isWildlife: false,
+      badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+    }
+  );
+}
 
 export const DENSITY_META = {
   dusuk: {
@@ -215,46 +256,54 @@ export function toWhatsAppHref(phone, message = '') {
 
 export function buildPollAnnouncementText(poll, pageUrl = '') {
   if (!poll) return '';
-  const lines = [
-    `🐾 PatiNokta Tedavi Destek Duyurusu`,
-    `📌 ${poll.title}`,
-    `📍 Bölge: ${poll.city} / ${poll.district}`,
-  ];
 
-  if (poll.location_detail) {
-    lines.push(`🗺️ Konum: ${poll.location_detail}`);
-  }
-  if (poll.animal_info) {
-    lines.push(`🩺 Durum: ${poll.animal_info}`);
-  }
-  if (poll.clinic_name || poll.clinic_phone) {
-    const clinicParts = [poll.clinic_name, poll.clinic_phone].filter(Boolean);
-    lines.push(`🏥 Veteriner Kliniği: ${clinicParts.join(' · ')}`);
-  }
-  if (poll.contact_name || poll.contact_phone) {
-    const contactParts = [poll.contact_name, poll.contact_phone].filter(Boolean);
-    lines.push(`👤 İletişim: ${contactParts.join(' · ')}`);
-  }
+  const animalMeta = getPollAnimalMeta(poll.animal_type);
+  const locationParts = [
+    [poll.city, poll.district].filter(Boolean).join(' / '),
+    poll.location_detail,
+  ].filter(Boolean);
 
   const estimated = Number(poll.estimated_cost ?? 0);
-  const remaining = Number(poll.remaining_amount ?? 0);
-  if (estimated > 0) {
-    lines.push(
-      `💛 Tahmini Masraf: ${formatCurrency(estimated)} (Kalan: ${formatCurrency(remaining)})`,
-    );
-  } else {
-    lines.push(`💛 Destek İhtiyacı: Veteriner ulaşımı, geçici yuva ve duyuru paylaşımı`);
-  }
-
-  lines.push(
-    `⚠️ Not: PatiNokta üzerinden ödeme alınmaz; maddi destek öncesi ilgili veteriner kliniğini arayarak teyit ediniz.`,
+  const pledged = Number(poll.pledged_amount ?? 0);
+  const remaining = Number(
+    poll.remaining_amount ?? Math.max(0, estimated - pledged),
   );
 
+  const targetLine =
+    estimated > 0
+      ? `${formatCurrency(estimated)} _(Taahhüt: ${formatCurrency(pledged)} · Kalan: ${formatCurrency(remaining)})_`
+      : 'Veteriner ulaşımı, geçici yuva ve gönüllü koordinasyon desteği';
+
+  const clinicParts = [
+    poll.clinic_name || 'Klinik bilgisi ilan detayında',
+    poll.clinic_phone ? `Tel: ${poll.clinic_phone}` : '',
+  ].filter(Boolean);
+
+  const blocks = [
+    `🚨 *ACİL TEDAVİ DESTEĞİ — PATİNOKTA* 🚨`,
+    `${animalMeta.emoji} *${animalMeta.label}:* *${poll.title}*${
+      poll.animal_info ? `\n🩺 ${poll.animal_info}` : ''
+    }`,
+    `📍 *Konum:* ${locationParts.join(' — ') || 'Belirtilmedi'}`,
+    `💰 *Hedef Destek:* ${targetLine}`,
+    `🏥 *Klinik Teyit Bilgisi:* ${clinicParts.join(' · ')}${
+      poll.contact_name || poll.contact_phone
+        ? `\n👤 *Gönüllü İletişim:* ${[poll.contact_name, poll.contact_phone]
+            .filter(Boolean)
+            .join(' · ')}`
+        : ''
+    }`,
+  ];
+
   if (pageUrl) {
-    lines.push(`🔗 Detay ve Katılım: ${pageUrl}`);
+    blocks.push(`🔗 *İlanı İncele:* ${pageUrl}`);
   }
 
-  return lines.join('\n');
+  blocks.push(
+    `_⚠️ Not: PatiNokta üzerinden doğrudan ödeme alınmaz. Maddi destek öncesi lütfen ilgili veteriner kliniğini arayarak teyit ediniz._`,
+  );
+
+  return blocks.join('\n\n');
 }
 
 export const SUPPORT_TYPE_META = {

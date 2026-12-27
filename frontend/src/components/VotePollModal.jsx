@@ -371,7 +371,7 @@ export default function VotePollModal({
             className={`min-h-[44px] w-full rounded-xl border px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:bg-white focus:outline-none ${
               errors.volunteer_name
                 ? 'border-red-300 bg-[#FEF2F2]/40 focus:border-[#DC2626]'
-                : 'border-slate-200 bg-slate-50/70 focus:border-[#15803D]'
+                : 'border-slate-200 bg-white focus:border-[#15803D]'
             }`}
           />
           {errors.volunteer_name && (
@@ -416,7 +416,7 @@ export default function VotePollModal({
               className={`min-h-[44px] w-full rounded-xl border pl-8 pr-3.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 transition-colors focus:bg-white focus:outline-none ${
                 errors.pledge_amount
                   ? 'border-red-300 bg-[#FEF2F2]/40 focus:border-[#DC2626]'
-                  : 'border-slate-200 bg-slate-50/70 focus:border-[#15803D]'
+                  : 'border-slate-200 bg-white focus:border-[#15803D]'
               }`}
             />
           </div>
@@ -484,7 +484,7 @@ export default function VotePollModal({
               className={`min-h-[44px] w-full rounded-xl border pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:bg-white focus:outline-none ${
                 errors.contact_info
                   ? 'border-red-300 bg-[#FEF2F2]/40 focus:border-[#DC2626]'
-                  : 'border-slate-200 bg-slate-50/70 focus:border-[#15803D]'
+                  : 'border-slate-200 bg-white focus:border-[#15803D]'
               }`}
             />
           </div>
@@ -524,7 +524,7 @@ export default function VotePollModal({
             className={`w-full resize-y rounded-xl border px-3.5 py-2.5 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 transition-colors focus:bg-white focus:outline-none ${
               errors.note
                 ? 'border-red-300 bg-[#FEF2F2]/40 focus:border-[#DC2626]'
-                : 'border-slate-200 bg-slate-50/70 focus:border-[#15803D]'
+                : 'border-slate-200 bg-white focus:border-[#15803D]'
             }`}
           />
           {errors.note && (

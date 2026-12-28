@@ -192,9 +192,9 @@ export default function RegisterModal({
           onSwitchToLogin?.();
         }}
         disabled={isSubmitting}
-        className="inline-flex min-h-[44px] items-center justify-center rounded-xl px-2 text-xs font-semibold text-[#15803D] transition-colors hover:bg-[#F0FDF4] hover:underline disabled:opacity-50 sm:text-sm"
+        className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-green-200 bg-[#F0FDF4] px-3.5 py-2 text-xs font-bold text-[#15803D] transition-colors hover:bg-green-100 disabled:opacity-50 sm:text-sm"
       >
-        Zaten hesabınız var mı? Giriş Yap
+        Zaten kayıtlıyım · Giriş Yap
       </button>
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row">
@@ -253,6 +253,11 @@ export default function RegisterModal({
         noValidate
         className="space-y-4"
       >
+        <div className="rounded-xl border border-green-200 bg-[#F0FDF4]/80 px-3.5 py-2.5 text-xs leading-relaxed text-slate-700">
+          <strong className="font-bold text-[#15803D]">İstenen Bilgiler:</strong>{' '}
+          Ad Soyad (2–80 karakter), geçerli e-posta adresi ve en az 8 karakterli
+          güçlü şifre (en az 1 büyük harf, 1 küçük harf ve 1 rakam).
+        </div>
         {submitError && (
           <div
             role="alert"

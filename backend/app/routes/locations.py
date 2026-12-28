@@ -14,6 +14,7 @@ from app.data.turkiye_locations import (
 )
 from app.errors import ConflictError
 from app.models import Location
+from app.routes.auth import require_auth
 from app.validators import ValidationError, require_json_body, validate_text
 
 locations_bp = Blueprint("locations", __name__, url_prefix="/api/locations")
@@ -112,6 +113,7 @@ def list_neighborhoods():
 
 @locations_bp.post("")
 @limiter.limit("20 per minute")
+@require_auth
 def create_location():
     data = require_json_body(request)
 

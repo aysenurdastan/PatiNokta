@@ -386,11 +386,9 @@ export default function CreatePollModal({
         formData.append('district', cleanDistrict);
         formData.append('animal_type', form.animal_type);
         formData.append('is_wildlife', String(isWildlife));
-        formData.append('clinic_verified', 'true');
         formData.append('animal_info', cleanAnimalInfo);
         formData.append('estimated_cost', String(parsedCost));
         formData.append('image', imageFile);
-        if (cleanContactName) formData.append('contact_name', cleanContactName);
         if (cleanContactPhone) formData.append('contact_phone', cleanContactPhone);
         if (cleanClinicName) formData.append('clinic_name', cleanClinicName);
         if (cleanClinicPhone) formData.append('clinic_phone', cleanClinicPhone);
@@ -403,12 +401,10 @@ export default function CreatePollModal({
           district: cleanDistrict,
           animal_type: form.animal_type,
           is_wildlife: isWildlife,
-          clinic_verified: true,
           animal_info: cleanAnimalInfo,
           estimated_cost: parsedCost,
         };
         if (cleanImageUrl) payload.image_url = cleanImageUrl;
-        if (cleanContactName) payload.contact_name = cleanContactName;
         if (cleanContactPhone) payload.contact_phone = cleanContactPhone;
         if (cleanClinicName) payload.clinic_name = cleanClinicName;
         if (cleanClinicPhone) payload.clinic_phone = cleanClinicPhone;
@@ -931,13 +927,13 @@ export default function CreatePollModal({
               )}
             </div>
 
-            {/* Gönüllü Adı */}
+            {/* Gönüllü Adı (Oturumdan Otomatik) */}
             <div>
               <label
                 htmlFor={`${formId}-contact-name`}
                 className="mb-1.5 block text-xs font-semibold text-slate-700"
               >
-                Gönüllü / İlan Sahibi Adı
+                İlan Sahibi (Hesabınızdan Alınır)
               </label>
               <div className="relative">
                 <User
@@ -947,23 +943,11 @@ export default function CreatePollModal({
                 <input
                   id={`${formId}-contact-name`}
                   type="text"
-                  maxLength={MAX_CONTACT_NAME_LENGTH}
-                  value={form.contact_name}
-                  onChange={(event) => updateField('contact_name', event.target.value)}
-                  placeholder="Örn: Elif Yılmaz"
-                  aria-invalid={Boolean(errors.contact_name)}
-                  className={`min-h-[44px] w-full rounded-xl border bg-white pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:outline-none ${
-                    errors.contact_name
-                      ? 'border-red-300 focus:border-[#DC2626]'
-                      : 'border-slate-200 focus:border-[#087E8B]'
-                  }`}
+                  readOnly
+                  value={defaultContactName || form.contact_name || 'Gönüllü'}
+                  className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-100 pl-9 pr-3 text-sm font-semibold text-slate-700 focus:outline-none"
                 />
               </div>
-              {errors.contact_name && (
-                <p className="mt-1 text-xs font-medium text-[#DC2626]">
-                  {errors.contact_name}
-                </p>
-              )}
             </div>
 
             {/* Gönüllü İletişim Telefonu */}

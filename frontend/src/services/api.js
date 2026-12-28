@@ -136,7 +136,10 @@ api.interceptors.response.use(
   (error) => {
     const requestUrl = String(error.config?.url || '');
     const isAuthAttempt =
-      requestUrl.includes('/auth/login') || requestUrl.includes('/auth/register');
+      requestUrl.includes('/auth/login') ||
+      requestUrl.includes('/auth/register') ||
+      requestUrl.includes('/auth/profile') ||
+      requestUrl.includes('/auth/change-password');
     if (error.response?.status === 401 && !isAuthAttempt && getAuthToken()) {
       setAuthToken('');
     }
@@ -310,6 +313,21 @@ export async function updatePollStatus(pollId, status = 'tamamlandi') {
   return data;
 }
 
+export async function verifyPollClinic(pollId, clinicVerified = true) {
+  const { data } = await api.patch(`/polls/${pollId}/verify`, {
+    clinic_verified: Boolean(clinicVerified),
+  });
+  return data;
+}
+
+export async function fetchMyPolls(params = {}, signal) {
+  const { data } = await api.get('/polls/mine', {
+    params: cleanParams(params),
+    signal,
+  });
+  return data;
+}
+
 export async function deletePoll(pollId) {
   const { data } = await api.delete(`/polls/${pollId}`);
   return data;
@@ -380,6 +398,22 @@ export async function logoutUser() {
 
 export async function fetchCurrentUser(signal) {
   const { data } = await api.get('/auth/me', { signal });
+  return data;
+}
+
+export async function updateUserProfile(payload) {
+  const { data } = await api.patch('/auth/profile', payload);
+  if (data?.token) {
+    setAuthToken(data.token);
+  }
+  return data;
+}
+
+export async function changeUserPassword(payload) {
+  const { data } = await api.post('/auth/change-password', payload);
+  if (data?.token) {
+    setAuthToken(data.token);
+  }
   return data;
 }
 

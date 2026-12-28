@@ -4,7 +4,8 @@
 
 > **İlgili Proje Dokümanları (GitHub Ana Dizin):**
 > * 📋 [Proje Künyesi (README.md)](README.md)
-> * 📄 [Proje Makalesi (patinokta_proje_makalesi.md)](patinokta_proje_makalesi.md)
+> * 📖 [Kullanım Kılavuzu (KULLANIM_KILAVUZU.md)](KULLANIM_KILAVUZU.md)
+> * 📄 [Proje Makalesi (PROJE_MAKALESI.md)](PROJE_MAKALESI.md)
 
 > **Token Dostu Antigravity IDE Kuralı:** Bağlam şişmesini önlemek ve yüksek kod kalitesi sağlamak için proje **10 bağımsız ve küçük faza** bölünmüştür. **Her faz ayrı bir yeni sohbet (New Chat) penceresinde** ilgili `/faz-X` komutu veya `@docs/roadmap/faz-X.md` dosyası çağrılarak çalıştırılacaktır.
 
@@ -15,16 +16,16 @@
 | Katman | Teknoloji | Sürüm | Kullanım Amacı |
 | :--- | :--- | :--- | :--- |
 | **Backend Dili** | Python | `3.11.x` | Ana sunucu tarafı geliştirme dili |
-| **Web Framework** | Flask | `3.1.0` | Modüler REST API geliştirme |
-| **ORM & Migration** | Flask-SQLAlchemy / Flask-Migrate | `3.1.1` / `4.1.0` | Veritabanı modelleme ve sürüm geçişleri |
-| **Veritabanı** | PostgreSQL (`psycopg2-binary`) | `16.x` (`2.9.10`) | İlişkisel veri saklama (Canlı: PostgreSQL, Yerel: SQLite uyumlu) |
-| **Güvenlik & Araçlar** | Flask-CORS / Flask-Limiter / python-dotenv | `5.0.0` / `3.8.0` / `1.0.1` | CORS, hız sınırlama ve `.env` yönetimi |
+| **Web Framework** | Flask | `>=3.1.3` | Modüler REST API geliştirme |
+| **ORM & Migration** | Flask-SQLAlchemy / Flask-Migrate | `>=3.1.1` / `>=4.1.0` | Veritabanı modelleme ve sürüm geçişleri |
+| **Veritabanı** | PostgreSQL (`psycopg2-binary`) | `16.x` (`>=2.9.10`) | İlişkisel veri ve fotoğraf saklama (Canlı: PostgreSQL, Yerel: SQLite) |
+| **Güvenlik & Araçlar** | Flask-CORS / Flask-Limiter / python-dotenv | `>=6.0.0` / `>=3.8.0` / `>=1.2.2` | CORS, hız sınırlama ve `.env` yönetimi |
 | **Production Sunucu** | Gunicorn | `23.0.0` | Canlı ortam WSGI uygulama sunucusu |
 | **Frontend Runtime** | Node.js / npm | `20.x LTS` | Ön yüz paket yönetimi ve derleme |
 | **Frontend Framework** | React | `18.3.1` | Bileşen tabanlı kullanıcı arayüzü |
 | **Build Aracı** | Vite | `6.0.x` | Hızlı geliştirme sunucusu ve production build |
 | **Stil & İkonlar** | Tailwind CSS / Lucide React | `3.4.17` / `0.468.0` | Modern, duyarlı (responsive) tasarım ve ikonlar |
-| **HTTP İstemcisi** | Axios | `1.7.9` | Frontend–Backend API iletişimi |
+| **HTTP İstemcisi** | Axios | `^1.13.x` | Frontend–Backend API iletişimi |
 
 ---
 
@@ -41,16 +42,17 @@ Antigravity IDE `.agent/rules/` klasöründeki 4 kural dosyası tüm fazlarda ot
 
 ## 3. Veritabanı Şeması Özeti
 
-- `users`: Yönetici ve gönüllü hesapları (`id`, `name`, `email`, `password_hash`, `role`, `created_at`)
+- `users`: Yönetici ve gönüllü hesapları (`id`, `name`, `email`, `password_hash`, `role`, `token_version`, `created_at`)
 - `locations`: İl / İlçe / Mahalle hiyerarşisi (`id`, `city`, `district`, `neighborhood`, `is_custom`)
-- `feeding_points`: Besleme noktaları (`id`, `title`, `city`, `district`, `neighborhood`, `address_note`, `animal_type`, `density`, `status`, `last_fed_at`, `created_at`)
-- `feeding_logs`: Besleme geçmişi (`id`, `point_id`, `volunteer_name`, `food_type`, `note`, `fed_at`)
-- `volunteer_notes`: Nokta bazlı acil/normal notlar (`id`, `point_id`, `author_name`, `message`, `is_urgent`, `created_at`)
-- `chat_messages`: Gönüllü sohbet odası mesajları (`id`, `room_city`, `sender_name`, `message`, `created_at`)
-- `treatment_polls`: Yaralı hayvan tedavi destek ilanları (`id`, `title`, `city`, `district`, `animal_type`, `image_url`, `is_wildlife`, `clinic_verified`, `animal_info`, `estimated_cost`, `pledged_amount`, `status`, `contact_name`, `contact_phone`, `clinic_name`, `clinic_phone`, `location_detail`, `created_at`)
-- `poll_votes`: Anket katılım/destek kayıtları (`id`, `poll_id`, `volunteer_name`, `support_type`, `pledge_amount`, `note`, `contact_info`, `created_at`)
+- `feeding_points`: Besleme noktaları (`id`, `owner_id`, `title`, `city`, `district`, `neighborhood`, `address_note`, `animal_type`, `density`, `status`, `last_fed_at`, `created_at`)
+- `feeding_logs`: Besleme geçmişi (`id`, `point_id`, `user_id`, `volunteer_name`, `food_type`, `note`, `fed_at`)
+- `volunteer_notes`: Nokta bazlı acil/normal notlar (`id`, `point_id`, `user_id`, `author_name`, `message`, `is_urgent`, `created_at`)
+- `chat_messages`: Gönüllü sohbet odası mesajları (`id`, `user_id`, `room_city`, `sender_name`, `message`, `created_at`)
+- `treatment_polls`: Yaralı hayvan tedavi destek ilanları (`id`, `owner_id`, `title`, `city`, `district`, `animal_type`, `image_url`, `is_wildlife`, `clinic_verified`, `is_sample`, `animal_info`, `estimated_cost`, `pledged_amount`, `status`, `contact_name`, `contact_phone`, `clinic_name`, `clinic_phone`, `location_detail`, `created_at`)
+- `poll_votes`: Anket katılım/destek kayıtları (`id`, `poll_id`, `user_id`, `volunteer_name`, `support_type`, `pledge_amount`, `note`, `contact_info`, `created_at`)
 - `vet_contacts`: Belediye veteriner iletişim rehberi (`id`, `city`, `district`, `institution_name`, `phone`, `emergency_line`, `working_hours`, `address`)
 - `wildlife_emergencies`: Doğrudan yaban hayatı ve kuş acil ihbar hatları (`id`, `organization_name`, `phone_number`, `description`, `category`, `is_direct_line`)
+- `uploaded_images`: Veritabanında kalıcı saklanan ilan fotoğrafları (`id`, `filename`, `content_type`, `data`, `size_bytes`, `uploader_id`, `created_at`)
 
 ---
 

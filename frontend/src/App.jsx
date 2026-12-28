@@ -14,6 +14,7 @@ import {
   Trash2,
   Turtle,
 } from 'lucide-react';
+import AccountModal from './components/AccountModal';
 import AddPointModal from './components/AddPointModal';
 import AdminLoginModal from './components/AdminLoginModal';
 import EmptyState from './components/EmptyState';
@@ -104,6 +105,7 @@ export default function App() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
+  const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
   const [feedTargetPoint, setFeedTargetPoint] = useState(null);
   const [detailTargetPoint, setDetailTargetPoint] = useState(null);
@@ -327,9 +329,22 @@ export default function App() {
     showToast('Besleme noktaları yenileniyor...', 'info');
   }, [showToast]);
 
+  const handleRequireAuth = useCallback(
+    (reasonMessage = 'Bu işlem için lütfen giriş yapın.') => {
+      setIsRegisterModalOpen(false);
+      setIsLoginModalOpen(true);
+      showToast(reasonMessage, 'info', 'Giriş Gerekli');
+    },
+    [showToast],
+  );
+
   const handleNewPointClick = useCallback(() => {
+    if (!currentUser) {
+      handleRequireAuth('Yeni besleme noktası eklemek için lütfen giriş yapın.');
+      return;
+    }
     setIsAddModalOpen(true);
-  }, []);
+  }, [currentUser, handleRequireAuth]);
 
   const handleLoginClick = useCallback(() => {
     setIsRegisterModalOpen(false);
@@ -339,6 +354,10 @@ export default function App() {
   const handleRegisterClick = useCallback(() => {
     setIsLoginModalOpen(false);
     setIsRegisterModalOpen(true);
+  }, []);
+
+  const handleAccountClick = useCallback(() => {
+    setIsAccountModalOpen(true);
   }, []);
 
   const handleAdminClick = useCallback(() => {
@@ -372,6 +391,7 @@ export default function App() {
     } finally {
       setCurrentUser(null);
       setDeleteTargetPoint(null);
+      setIsAccountModalOpen(false);
       setIsAdminModalOpen(false);
       showToast('Oturumunuz güvenli şekilde kapatıldı.', 'info', 'Çıkış Yapıldı');
     }
@@ -412,9 +432,16 @@ export default function App() {
     }
   }, [deleteTargetPoint, isDeletingPoint, points.length, page, showToast]);
 
-  const handleQuickFeedClick = useCallback((point) => {
-    setFeedTargetPoint(point);
-  }, []);
+  const handleQuickFeedClick = useCallback(
+    (point) => {
+      if (!currentUser) {
+        handleRequireAuth('Besleme bildirmek için lütfen giriş yapın.');
+        return;
+      }
+      setFeedTargetPoint(point);
+    },
+    [currentUser, handleRequireAuth],
+  );
 
   const handleSelectPoint = useCallback((point) => {
     setDetailTargetPoint(point);
@@ -716,6 +743,7 @@ export default function App() {
         onLoginClick={handleLoginClick}
         onRegisterClick={handleRegisterClick}
         onLogoutClick={handleLogout}
+        onAccountClick={handleAccountClick}
         onAdminClick={handleAdminClick}
         currentUser={currentUser}
         openPollsCount={stats?.open_polls ?? 0}
@@ -846,6 +874,7 @@ export default function App() {
                         point={point}
                         onSelectPoint={handleSelectPoint}
                         onQuickFeedClick={handleQuickFeedClick}
+                        currentUser={currentUser}
                         isAdmin={Boolean(adminUser)}
                         onDeletePoint={handleRequestDeletePoint}
                       />
@@ -869,8 +898,10 @@ export default function App() {
               loadingCities={loadingCities}
               defaultCity={chatTargetCity || filters.city}
               targetRoom={chatTargetCity}
+              currentUser={currentUser}
               defaultNickname={currentUser?.name || ''}
               isAdmin={isAdmin}
+              onRequireAuth={handleRequireAuth}
               onShowToast={showToast}
             />
           </Suspense>
@@ -884,8 +915,10 @@ export default function App() {
               defaultCity={pollsPrefill.city}
               defaultDistrict={pollsPrefill.district}
               prefillPointTitle={pollsPrefill.title}
+              currentUser={currentUser}
               defaultVolunteerName={currentUser?.name || ''}
               isAdmin={isAdmin}
+              onRequireAuth={handleRequireAuth}
               onShowToast={showToast}
               onStatsChanged={handleRefreshStats}
               onPollSupported={handlePollSupported}
@@ -990,6 +1023,7 @@ export default function App() {
         isOpen={Boolean(feedTargetPoint)}
         onClose={() => setFeedTargetPoint(null)}
         point={feedTargetPoint}
+        currentUser={currentUser}
         defaultVolunteerName={currentUser?.name || ''}
         onSuccess={handlePointFed}
       />
@@ -999,9 +1033,11 @@ export default function App() {
         onClose={() => setDetailTargetPoint(null)}
         point={detailTargetPoint}
         reloadVersion={detailReloadVersion}
+        currentUser={currentUser}
         defaultAuthorName={currentUser?.name || ''}
         isAdmin={isAdmin}
-        onOpenFeed={(point) => setFeedTargetPoint(point)}
+        onRequireAuth={handleRequireAuth}
+        onOpenFeed={(point) => handleQuickFeedClick(point)}
         onDeletePoint={handleRequestDeletePoint}
         onNoteCreated={handleNoteCreated}
         onNoteDeleted={handleNoteDeleted}
@@ -1022,6 +1058,23 @@ export default function App() {
         onClose={() => setIsRegisterModalOpen(false)}
         onSuccess={handleAuthSuccess}
         onSwitchToLogin={handleLoginClick}
+      />
+
+      <AccountModal
+        isOpen={isAccountModalOpen}
+        onClose={() => setIsAccountModalOpen(false)}
+        currentUser={currentUser}
+        onUserUpdated={(updatedUser) => {
+          if (updatedUser) setCurrentUser(updatedUser);
+          setRefreshKey((prev) => prev + 1);
+        }}
+        onLogout={handleLogout}
+        onShowToast={showToast}
+        onStatsChanged={() => {
+          handleRefreshStats();
+          setRefreshKey((prev) => prev + 1);
+        }}
+        onNavigateToPolls={() => handleSelectTab('polls')}
       />
 
       <AdminLoginModal

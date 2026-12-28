@@ -1,60 +1,53 @@
-# 🐾 PatiNokta — Kullanıcı Kılavuzu
+# 📖 PatiNokta Kullanım Kılavuzu
 
-**Canlı Uygulama:** [https://patinokta.vercel.app/](https://patinokta.vercel.app/)
+**PatiNokta**, Türkiye genelinde il, ilçe ve mahalle bazlı sokak hayvanı besleme noktalarının kart ve liste düzeninde takip edilmesini, gönüllülerin sohbet odalarında haberleşmesini, yaralı hayvanlar için fotoğraflı tedavi destek ilanları oluşturulmasını ve resmi belediye veteriner / yaban hayatı iletişim numaralarına ulaşılmasını sağlar.
 
-PatiNokta; sokak hayvanları için besleme noktalarını takip etmeyi, gönüllü koordinasyonunu, klinik teyitli tedavi destek duyurularını ve belediye veterinerlerine hızlı erişimi tek çatıda toplayan bir dayanışma platformudur.
-
----
-
-## 1. Hesap Oluşturma, Giriş ve Hesap Yönetimi
-
-* **Kayıt Ol:** Sağ üstteki **Kayıt Ol** butonundan Ad Soyad, E-posta ve güçlü bir şifre (en az 8 karakter, 1 büyük harf, 1 küçük harf, 1 rakam) ile gönüllü hesabı oluşturabilirsiniz.
-* **Giriş Yap:** Kayıtlı e-posta ve şifrenizle oturum açabilirsiniz.
-* **Hesabım & Şifre Değiştirme:** Giriş yaptıktan sonra sağ üstteki profil adınıza tıklayarak **Hesabım** panelinden ad/e-posta bilgilerinizi güncelleyebilir veya mevcut şifrenizi doğrulayarak şifrenizi değiştirebilirsiniz.
-* **Giriş Zorunluluğu:** Haritayı, ilanları ve rehberleri giriş yapmadan inceleyebilirsiniz; ancak besleme bildirimi, yeni nokta/ilan ekleme, destek olma ve sohbete mesaj yazma işlemleri için giriş yapmanız gerekir.
+> **Not:** Platformda harita/GPS eklentisi bulunmaz; konumlar 81 il → ilçe → mahalle seçicisi ve açık adres/konum tarifi üzerinden sade ve hızlı biçimde yönetilir.
 
 ---
 
-## 2. Besleme Noktaları & Harita
+## 1. Görüntüleme ve Üyelik / Giriş Kuralları
 
-* İl, ilçe ve mahalle filtrelerini kullanarak bölgenizdeki besleme noktalarını listeleyebilir ve harita üzerinde görebilirsiniz.
-* **Durum Etiketleri:** `Mama Bekliyor` etiketli noktalar öncelikli destek bekleyen alanlardır; `Besleme Yapıldı` son 24 saat içinde besleme yapıldığını gösterir.
-* **Besleme Bildir:** Bir noktaya mama/su bıraktığınızda ilgili karttaki **Besleme Bildir** butonuna basarak son besleme bilgisini güncelleyebilirsiniz.
-* **+ Yeni Nokta Ekle:** Bölgenizde haritada olmayan bir besleme alanını konum ve hayvan sayısı bilgileriyle ekleyebilirsiniz.
-
----
-
-## 3. Gönüllü Sohbet Odaları
-
-* Sol sütundan il veya **Türkiye Geneli** odasını seçerek (ya da arama kutusundan il/ilçe arayarak) ilgili bölgenin gönüllüleriyle anlık iletişim kurabilirsiniz.
-* Acil nakil, mama nöbeti veya geçici yuva koordinasyonunu doğrudan ilgili il odasından yürütebilirsiniz.
-* *Güvenlik Notu:* Sohbet odalarında kişisel IBAN paylaşımı yasaktır; tedavi destekleri yalnızca veteriner kliniği teyidiyle yürütülür.
+- **Herkese Açık Görüntüleme:** Besleme noktalarını, sohbet geçmişini, tedavi destek ilanlarını, belediye veteriner rehberini ve bakım/beslenme kılavuzunu üye olmadan inceleyebilirsiniz.
+- **Giriş Zorunluluğu Olan İşlemler:** Besleme bildirme, yeni besleme noktası ekleme, gönüllü notu yazma, sohbet mesajı gönderme, tedavi ilanı açma, fotoğraf yükleme ve bir ilana destek olma işlemleri için **Giriş Yap** veya **Kayıt Ol** adımını tamamlamanız gerekir. Giriş yapmadan bu butonlara tıkladığınızda giriş penceresi otomatik açılır.
+- **Oturum Süresi:** Giriş yaptığınızda oturumunuz **7 gün** boyunca korunur; sayfa yenilense bile açık kalır. Tüm kayıtlarınızda adınız ve kullanıcı kimliğiniz doğrudan hesabınızdan alınır.
+- **Şifre Kuralı:** En az **8 karakter**, en az **1 büyük harf**, **1 küçük harf** ve **1 rakam** içermelidir.
 
 ---
 
-## 4. Tedavi Destek İlanları
+## 2. Ana Sekmelerin Kullanımı
 
-* **+ Fotoğraflı İlan Aç:** Tedaviye muhtaç bir can için hayvan türünü seçip fotoğraf yükleyerek; klinik adı, klinik telefonu, konum tarifi ve hedef destek tutarıyla ilan oluşturabilirsiniz.
-* **İletişim ve Paylaşım:** Her ilan kartında **Kliniği Ara**, **WhatsApp ile Ulaş**, **Sohbet Odasında Koordine Ol** ve biçimlendirilmiş mesaj oluşturan **Duyuruyu Paylaş** butonları yer alır.
-* **Destek Ol:** İlan üzerinden destek kaydı oluşturabilirsiniz.
-* *Önemli Uyarı:* PatiNokta üzerinden doğrudan ödeme alınmaz. Maddi destek öncesi mutlaka ilandaki veteriner kliniğini arayarak teyit ediniz.
+### 📍 Besleme Noktaları
+- İl, ilçe, hayvan türü (*Kedi, Köpek, Kedi & Köpek*), durum (*Besleme Bekliyor / Besleme Yapıldı*) ve arama kutusuyla noktaları filtreleyebilirsiniz.
+- **Besledim / Tekrar Besle:** Bıraktığınız mama/su türünü ve isteğe bağlı kısa notunuzu seçip kaydettiğinizde nokta durumu yeşil **✓ Besleme Yapıldı** olur.
+- **12 Saat Otomatik Sıfırlama:** Son beslemenin üzerinden **12 saat** geçen noktalar sistem tarafından otomatik olarak kırmızı **! Besleme Bekliyor** durumuna döndürülür.
+- **Detay ve Gönüllü Notları:** Nokta kartındaki **Detay** butonuyla son besleme geçmişini okuyabilir, normal veya **Acil Durum** işaretli gönüllü notu ekleyebilirsiniz.
+- **Silme Yetkisi:** Bir besleme noktasını veya gönüllü notunu yalnızca kaydı oluşturan sahibi veya **Yönetici (Admin)** onay penceresiyle silebilir.
+
+### 💬 Gönüllü Sohbet
+- **Türkiye Geneli** veya **81 il** odalarından birini seçerek bölgenizdeki gönüllülerle mama, su ve klinik ulaşım koordinasyonu yapabilirsiniz.
+- Sohbet ekranı sekme açıkken hafif periyodik güncellemeyle (6 sn) yeni mesajları getirir; sekme arka plandayken ağ trafiğini duraklatır.
+- Kendi mesajınızı veya (yöneticiyseniz) uygunsuz mesajları onay penceresiyle silebilirsiniz.
+
+### 🩺 Tedavi Destek İlanları
+- Yaralı veya hasta sokak/yaban hayvanları için cihazdan fotoğraf yükleyerek (*JPG, PNG, WEBP, maks. 4 MB — önizlemeli*) veya görsel bağlantısıyla ilan açabilirsiniz. Fotoğraf eklenmeyen ilanlarda **"Fotoğraf eklenmedi"** yer tutucusu gösterilir.
+- **Klinik Teyitli Rozeti:** Yeni açılan ilanlarda klinik teyidi varsayılan olarak kapalıdır; yalnızca yönetici kontrolü ve onayı sonrasında **Klinik Teyitli** rozeti görünür.
+- **Gizlilik Koruması:** İlanlardaki iletişim telefonları ve destekçi listesi yalnızca giriş yapmış kullanıcılara gösterilir. Destekçilerin bıraktığı özel iletişim bilgisini ise yalnızca **ilan sahibi** ve **yönetici** görebilir.
+- **İlan Yönetimi:** İlan sahibi veya yönetici ilanı **"Tedavi Tamamlandı"** olarak kapatabilir ya da onay vererek silebilir. Sahipsiz/örnek eski kayıtları yalnızca yönetici yönetir.
+
+### 🏥 Belediye Veterinerleri & Yaban Hayatı Acil Hatları
+- Üstteki sabit acil yardım kartından **ALO 153** Belediye İhbar, **112** Acil Çağrı ve doğrudan **DKMP / Kuş Acil** hatlarını mobilde tek dokunuşla (`tel:`) arayabilirsiniz.
+- İl ve ilçe filtreleriyle belediye veteriner işleri müdürlüklerinin telefon, çalışma saati ve adres bilgilerine ulaşabilirsiniz. Yeni resmi veteriner kaydı ekleme ve silme yetkisi yalnızca yöneticidedir.
+
+### 🍼 Bakım & Beslenme Rehberi
+- Kedi, köpek, kuş/karga, kirpi ve kaplumbağalar için ilk yardım adımlarını, **Güvenli (✅)** ve **Yasaklı/Zehirli (⛔)** besinleri inceleyebilirsiniz.
 
 ---
 
-## 5. Belediye Veterinerleri & Acil İhbar
+## 3. Hesabım Paneli ve Yönetici (Admin) Hesabı
 
-* İl/ilçe seçerek ve **7/24 Açık Olanlar** filtresini kullanarak belediye veteriner işleri müdürlükleri ile rehabilitasyon merkezlerinin telefon, çalışma saati ve adres bilgilerine ulaşabilirsiniz.
-* **Hemen Ara** ve **Haritada Gör** butonlarıyla tek dokunuşla iletişime geçebilir veya yol tarifi alabilirsiniz.
-* Yaralı kuş veya yaban hayvanı vakaları için sekme içindeki doğrudan acil ihbar numaralarını (DKMP vb.) kullanabilirsiniz.
-
----
-
-## 6. Bakım & Beslenme Rehberi
-
-* Kedi, köpek ve kentte karşılaşabileceğiniz diğer canlılar (kuş/karga, kirpi, kaplumbağa) için güvenli gıdalar, kesinlikle yasaklı gıdalar, yavru bakımı ve mevsimsel uyarıları (yazın su, kışın araç kaputuna vurma vb.) inceleyebilirsiniz.
-
----
-
-## 7. Yönetici (Admin) Paneli
-
-* Yönetici hesabıyla giriş yapıldığında; ilanları, besleme noktalarını ve içerikleri denetleme/kaldırma yetkileri aktif olur.
+- Üst menüdeki kullanıcı adınıza tıklayarak **Hesabım** panelini açabilirsiniz:
+  - **Profil:** Ad Soyad ve e-posta adresinizi güncelleyebilirsiniz (*e-posta değişikliğinde mevcut şifreniz zorunludur*).
+  - **Şifre Değiştir:** Mevcut şifrenizi doğrulayarak yeni şifre belirleyebilirsiniz. Şifre değiştiğinde önceki tüm oturum anahtarları (token'lar) otomatik olarak geçersiz kılınır.
+  - **İlanlarım:** Açtığınız tedavi destek ilanlarını tek listede görebilir, tamamlandı olarak işaretleyebilir veya silebilirsiniz.
+- **Yönetici (Admin) Hesabı:** Kurulumda `ADMIN_EMAIL` ve `ADMIN_PASSWORD` ortam değişkenleriyle otomatik oluşturulur ve rolü korunur. Yönetici; tüm sekmelerde moderasyon, veteriner rehberi yönetimi ve ilan klinik teyit onayı yetkisine sahiptir.

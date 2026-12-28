@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, g, jsonify, request
 from sqlalchemy import func
 
 from app import db, limiter
-from app.errors import NotFoundError
+from app.errors import ForbiddenError, NotFoundError
 from app.models import FeedingPoint, VolunteerNote
-from app.routes.auth import require_admin
+from app.routes.auth import require_auth
 from app.validators import (
     parse_pagination,
     require_json_body,
@@ -75,21 +75,15 @@ def list_point_notes(point_id: int):
 
 @notes_bp.post("/points/<int:point_id>/notes")
 @limiter.limit("15 per minute")
+@require_auth
 def create_point_note(point_id: int):
+    current_user = g.current_user
     point = db.session.get(FeedingPoint, point_id)
     if point is None:
         raise NotFoundError("Not eklenecek besleme noktası bulunamadı.")
 
     data = require_json_body(request)
 
-    author_name = validate_text(
-        data.get("author_name"),
-        "Gönüllü adı",
-        field="author_name",
-        required=True,
-        min_length=2,
-        max_length=100,
-    )
     message_text = validate_text(
         data.get("message"),
         "Gönüllü notu",
@@ -105,11 +99,12 @@ def create_point_note(point_id: int):
         field="is_urgent",
         default=False,
     )
-    assert author_name is not None and message_text is not None
+    assert message_text is not None
 
     note = VolunteerNote(
         point_id=point.id,
-        author_name=author_name,
+        user_id=current_user.id,
+        author_name=current_user.name,
         message=message_text,
         is_urgent=is_urgent,
     )
@@ -134,11 +129,19 @@ def create_point_note(point_id: int):
 
 @notes_bp.delete("/notes/<int:note_id>")
 @limiter.limit("30 per minute")
-@require_admin
+@require_auth
 def delete_note(note_id: int):
+    current_user = g.current_user
     note = db.session.get(VolunteerNote, note_id)
     if note is None:
         raise NotFoundError("Silinecek gönüllü notu bulunamadı.")
+
+    is_admin = current_user.role == "admin"
+    is_owner = note.user_id is not None and note.user_id == current_user.id
+    if not (is_admin or is_owner):
+        raise ForbiddenError(
+            "Bu notu yalnızca yazan gönüllü veya yönetici silebilir."
+        )
 
     db.session.delete(note)
     db.session.commit()

@@ -1,4 +1,4 @@
-# Faz 10: Fonksiyonel/Uç Durum Testleri, Production Build ve Canlı SSL Yayını
+﻿# Faz 10: Fonksiyonel/Uç Durum Testleri, Production Build ve Canlı SSL Yayını
 
 > **Token Dostu Kural:** Yeni sohbette çalıştırın. Faz 1–9 tamamlanmış olmalıdır.
 
@@ -20,3 +20,11 @@ Tüm modüllerde uç durum testlerini yapmak, production build hatalarını sıf
 
 ## Tamamlanma Kriteri
 - Tüm testler geçmiş, `npm run build` sıfır hatayla tamamlanmış ve canlı yayın dosyaları hazır durumda.
+
+## Canlı Yayın Sonrası Güvenlik ve Kalıcılık İyileştirmeleri
+- [x] **Adım 1:** PostgreSQL (`psycopg2-binary`), Vercel/Production zorunlu `DATABASE_URL` & `SECRET_KEY`, 7 günlük oturum, DB tabanlı fotoğraf kaydı (`UploadedPhoto`), Flask-Migrate uyumu.
+- [x] **Adım 2:** Yönetici (`admin`) hesabı garantisi, yazma uçlarında `@require_auth`, oturumdan kullanıcı kimliği/adı, kayıtlarda sahiplik (`user_id`) ve yetki kontrolü.
+- [x] **Adım 3:** Hesabım paneli (ad/e-posta/şifre güncelleme, şifre değişiminde token geçersizleştirme, İlanlarım listesi) ve net giriş/kayıt kuralları.
+- [x] **Adım 4:** `POST /api/vets` admin kısıtı, `clinic_verified=False` zorunluluğu, telefon/destekçi gizliliği, `seed.py` örnek ilan/telefon temizliği, paket güvenlik güncellemeleri (`pip-audit`, `npm audit`).
+- [x] **Adım 5:** Stok fotoğrafların kaldırılması, `frontend/public/images/polls/` fotoğrafları, yer tutucu ve yeni ilanda fotoğraf yükleme/önizleme.
+- [x] **Adım 6:** Yeni güvenlik/yetki testleri, `pytest` ve `npm run build` doğrulaması, dokümanların (`README.md`, `DEPLOY.md`, `KULLANIM_KILAVUZU.md`, `ROADMAP.md`, `PROJE_MAKALESI.md`) güncellenmesi.

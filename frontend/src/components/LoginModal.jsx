@@ -98,7 +98,7 @@ export default function LoginModal({
           onSwitchToRegister?.();
         }}
         disabled={isSubmitting}
-        className="inline-flex min-h-[44px] items-center justify-center rounded-xl px-2 text-xs font-semibold text-[#15803D] transition-colors hover:bg-[#F0FDF4] hover:underline disabled:opacity-50 sm:text-sm"
+        className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-green-200 bg-[#F0FDF4] px-3.5 py-2 text-xs font-bold text-[#15803D] transition-colors hover:bg-green-100 disabled:opacity-50 sm:text-sm"
       >
         Hesabınız yok mu? Kayıt Ol
       </button>
@@ -285,10 +285,22 @@ export default function LoginModal({
           )}
         </div>
 
-        <p className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs leading-relaxed text-slate-600">
-          Giriş yaptığınızda adınız sohbet, besleme kaydı ve tedavi anketi
-          formlarına otomatik olarak doldurulur.
-        </p>
+        <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs leading-relaxed text-slate-600">
+          <p className="font-bold text-slate-800">
+            Giriş için istenen bilgiler:
+          </p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4">
+            <li>Kayıtlı e-posta adresiniz ve hesap şifreniz.</li>
+            <li>
+              Şifre kuralı: Yeni kayıtlarda en az 8 karakter, 1 büyük harf, 1
+              küçük harf ve 1 rakam zorunludur.
+            </li>
+          </ul>
+          <p className="mt-1.5 text-slate-500">
+            Oturumunuz 7 gün boyunca korunur; besleme, not, sohbet ve ilanlarda
+            adınız otomatik olarak hesabınızdan alınır.
+          </p>
+        </div>
       </form>
     </Modal>
   );

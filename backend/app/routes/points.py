@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, current_app, g, jsonify, request
 from sqlalchemy import case, func, or_
 from sqlalchemy.orm import joinedload
 
@@ -11,9 +11,9 @@ from app.data.turkiye_locations import (
     ensure_location_exists,
     find_canonical_city,
 )
-from app.errors import NotFoundError
+from app.errors import ForbiddenError, NotFoundError
 from app.models import FeedingLog, FeedingPoint, VolunteerNote, utc_now
-from app.routes.auth import require_admin
+from app.routes.auth import require_auth
 from app.validators import (
     ALLOWED_ANIMAL_TYPES,
     ALLOWED_DENSITIES,
@@ -220,7 +220,9 @@ def get_point_detail(point_id: int):
 
 @points_bp.post("")
 @limiter.limit("15 per minute")
+@require_auth
 def create_point():
+    current_user = g.current_user
     data = require_json_body(request)
 
     title = validate_text(
@@ -306,6 +308,7 @@ def create_point():
         animal_type=animal_type,
         density=density,
         status="needs_food",
+        owner_id=current_user.id,
     )
     db.session.add(point)
     db.session.commit()
@@ -324,7 +327,9 @@ def create_point():
 
 @points_bp.post("/<int:point_id>/feed")
 @limiter.limit("20 per minute")
+@require_auth
 def feed_point(point_id: int):
+    current_user = g.current_user
     point = db.session.get(FeedingPoint, point_id)
     if point is None:
         raise NotFoundError("Besleme yapılacak nokta bulunamadı.")
@@ -335,15 +340,6 @@ def feed_point(point_id: int):
     else:
         data = {}
 
-    volunteer_name = validate_text(
-        data.get("volunteer_name"),
-        "Gönüllü adı",
-        field="volunteer_name",
-        required=False,
-        min_length=2,
-        max_length=100,
-        default="Gönüllü",
-    )
     food_type = validate_text(
         data.get("food_type"),
         "Mama türü",
@@ -362,7 +358,7 @@ def feed_point(point_id: int):
         max_length=400,
         allow_multiline=True,
     )
-    assert volunteer_name is not None and food_type is not None
+    assert food_type is not None
 
     now = utc_now()
     point.status = "fed"
@@ -370,7 +366,8 @@ def feed_point(point_id: int):
 
     feeding_log = FeedingLog(
         point_id=point.id,
-        volunteer_name=volunteer_name,
+        user_id=current_user.id,
+        volunteer_name=current_user.name,
         food_type=food_type,
         note=note,
         fed_at=now,
@@ -392,11 +389,19 @@ def feed_point(point_id: int):
 
 @points_bp.delete("/<int:point_id>")
 @limiter.limit("20 per minute")
-@require_admin
+@require_auth
 def delete_point(point_id: int):
+    current_user = g.current_user
     point = db.session.get(FeedingPoint, point_id)
     if point is None:
         raise NotFoundError("Silinecek besleme noktası bulunamadı.")
+
+    is_admin = current_user.role == "admin"
+    is_owner = point.owner_id is not None and point.owner_id == current_user.id
+    if not (is_admin or is_owner):
+        raise ForbiddenError(
+            "Bu besleme noktasını yalnızca ekleyen gönüllü veya yönetici silebilir."
+        )
 
     db.session.delete(point)
     db.session.commit()

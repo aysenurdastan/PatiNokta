@@ -5,8 +5,15 @@ from __future__ import annotations
 import os
 from datetime import timedelta
 from decimal import Decimal
+from pathlib import Path
 
-from app import create_app, db
+from app import (
+    DEFAULT_DEV_ADMIN_EMAIL,
+    DEFAULT_DEV_ADMIN_NAME,
+    DEFAULT_DEV_ADMIN_PASSWORD,
+    create_app,
+    db,
+)
 from app.data.turkiye_locations import iter_seed_locations
 from app.models import (
     FeedingLog,
@@ -20,20 +27,68 @@ from app.models import (
     utc_now,
 )
 
+SAMPLE_PERSON_PHONE = "0500 000 00 00"
+SAMPLE_POLL_PREFIX = "[Örnek İlan] "
+FRONTEND_POLL_IMAGES_DIR = (
+    Path(__file__).resolve().parent.parent / "frontend" / "public" / "images" / "polls"
+)
+
+
+def _resolve_local_poll_image(candidates: list[str]) -> str | None:
+    """frontend/public/images/polls/ altında gerçek dosya varsa yolunu, yoksa None döndürür."""
+    if not FRONTEND_POLL_IMAGES_DIR.is_dir():
+        return None
+    existing_by_lower = {
+        p.name.lower(): p.name
+        for p in FRONTEND_POLL_IMAGES_DIR.iterdir()
+        if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}
+    }
+    for cand in candidates:
+        matched = existing_by_lower.get(cand.lower())
+        if matched:
+            return f"/images/polls/{matched}"
+    return None
+
 
 def seed_admin() -> tuple[User | None, bool]:
-    admin_email = os.getenv("ADMIN_EMAIL", "").strip().lower()
-    admin_password = os.getenv("ADMIN_PASSWORD", "").strip()
-    admin_name = os.getenv("ADMIN_NAME", "PatiNokta Yönetici").strip()
+    is_prod_or_vercel = (
+        os.getenv("FLASK_ENV", "development").strip().lower() == "production"
+        or os.getenv("VERCEL", "").strip().lower() in {"1", "true", "yes", "on"}
+    )
+    raw_email = os.getenv("ADMIN_EMAIL", "").strip().lower()
+    raw_password = os.getenv("ADMIN_PASSWORD", "").strip()
+    admin_name = (
+        os.getenv("ADMIN_NAME", DEFAULT_DEV_ADMIN_NAME).strip()
+        or DEFAULT_DEV_ADMIN_NAME
+    )
 
-    if not admin_email or not admin_password:
-        print(
-            "UYARI: ADMIN_EMAIL veya ADMIN_PASSWORD tanımlı değil; yönetici hesabı oluşturma atlandı."
+    placeholder_passwords = {
+        "",
+        "degistiriniz-guclu-yonetici-sifresi",
+        "degistiriniz",
+    }
+
+    if is_prod_or_vercel:
+        if not raw_email or raw_password in placeholder_passwords:
+            print(
+                "UYARI: Canlı ortamda ADMIN_EMAIL veya geçerli ADMIN_PASSWORD tanımlı değil; yönetici hesabı oluşturma atlandı."
+            )
+            return None, False
+        admin_email = raw_email
+        admin_password = raw_password
+    else:
+        admin_email = raw_email or DEFAULT_DEV_ADMIN_EMAIL
+        admin_password = (
+            DEFAULT_DEV_ADMIN_PASSWORD
+            if raw_password in placeholder_passwords
+            else raw_password
         )
-        return None, False
 
     existing = User.query.filter_by(email=admin_email).first()
     if existing is not None:
+        if existing.role != "admin":
+            existing.role = "admin"
+            db.session.flush()
         return existing, False
 
     admin = User(
@@ -367,23 +422,36 @@ def seed_wildlife_emergencies() -> int:
 def seed_treatment_polls() -> int:
     sample_polls = [
         {
-            "title": "Kemerköprü'de Ön Patisi İncinen Sarman Kedi Tedavisi",
+            "base_title": "Kemerköprü'de Ön Patisi İncinen Sarman Kedi Tedavisi",
             "city": "Bartın",
             "district": "Merkez",
             "animal_type": "kedi",
-            "image_url": "https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?auto=format&fit=crop&w=900&q=80",
+            "image_candidates": [
+                "sarman-kedi.jpg",
+                "sarman-kedi.jpeg",
+                "sarman-kedi.png",
+                "sarman-kedi.webp",
+                "kedi-1.jpg",
+                "kedi-1.png",
+                "kedi-1.webp",
+                "kedi.jpg",
+                "kedi.png",
+                "kedi.webp",
+                "poll-1.jpg",
+                "poll-1.png",
+                "poll-1.webp",
+            ],
             "is_wildlife": False,
-            "clinic_verified": True,
             "animal_info": (
-                "Kemerköprü Irmak kenarında bulunan yaklaşık 1 yaşındaki sarman kedi "
+                "Örnek ilan: Kemerköprü Irmak kenarında bulunan yaklaşık 1 yaşındaki sarman kedi "
                 "ön sağ patisine basamıyor. Röntgen, ağrı kesici ve pansuman tedavisi gerekiyor."
             ),
             "estimated_cost": Decimal("3200.00"),
             "status": "aktif",
-            "contact_name": "Elif Yılmaz",
-            "contact_phone": "0532 410 74 01",
-            "clinic_name": "Bartın Pati Dostu Veteriner Kliniği",
-            "clinic_phone": "0378 227 45 60",
+            "contact_name": "Elif Yılmaz (Örnek)",
+            "contact_phone": SAMPLE_PERSON_PHONE,
+            "clinic_name": "Bartın Örnek Veteriner Kliniği",
+            "clinic_phone": SAMPLE_PERSON_PHONE,
             "location_detail": "Kemerköprü Mahallesi, tarihi köprü girişi çay bahçesi yanı.",
             "sample_votes": [
                 {
@@ -391,35 +459,45 @@ def seed_treatment_polls() -> int:
                     "support_type": "maddi_destek",
                     "pledge_amount": Decimal("750.00"),
                     "note": "Klinikle teyitleşip röntgen masrafına katkı sağlayacağım.",
-                    "contact_info": "0535 210 11 22",
+                    "contact_info": SAMPLE_PERSON_PHONE,
                 },
                 {
                     "volunteer_name": "Selin Arslan",
                     "support_type": "veteriner_ulasim",
                     "pledge_amount": Decimal("0.00"),
                     "note": "Hafta içi 17:30 sonrası aracımla kliniğe götürebilirim.",
-                    "contact_info": "0542 612 33 44",
+                    "contact_info": SAMPLE_PERSON_PHONE,
                 },
             ],
         },
         {
-            "title": "Kuğulu Park Çevresi Hasta Yavru Köpek İçin Acil Tedavi",
+            "base_title": "Kuğulu Park Çevresi Hasta Yavru Köpek İçin Acil Tedavi",
             "city": "Ankara",
             "district": "Çankaya",
             "animal_type": "kopek",
-            "image_url": "https://images.unsplash.com/photo-1583511655857-d19b40a7a54e?auto=format&fit=crop&w=900&q=80",
+            "image_candidates": [
+                "yavru-kopek.jpg",
+                "yavru-kopek.jpeg",
+                "yavru-kopek.png",
+                "yavru-kopek.webp",
+                "kopek.jpg",
+                "kopek.png",
+                "kopek.webp",
+                "poll-2.jpg",
+                "poll-2.png",
+                "poll-2.webp",
+            ],
             "is_wildlife": False,
-            "clinic_verified": True,
             "animal_info": (
-                "Yüksek ateş ve halsizlik belirtileri gösteren 4 aylık yavru köpek "
+                "Örnek ilan: Yüksek ateş ve halsizlik belirtileri gösteren 4 aylık yavru köpek "
                 "serum ve antibiyotik tedavisi altında. İyileşme sonrası 1 haftalık geçici yuva aranıyor."
             ),
             "estimated_cost": Decimal("4800.00"),
             "status": "aktif",
-            "contact_name": "Deniz Aksoy",
-            "contact_phone": "0533 890 06 12",
-            "clinic_name": "Çankaya Can Dostları Veteriner Kliniği",
-            "clinic_phone": "0312 426 88 90",
+            "contact_name": "Deniz Aksoy (Örnek)",
+            "contact_phone": SAMPLE_PERSON_PHONE,
+            "clinic_name": "Çankaya Örnek Veteriner Kliniği",
+            "clinic_phone": SAMPLE_PERSON_PHONE,
             "location_detail": "Tunalı Hilmi Caddesi, Kuğulu Park üst kapı su çeşmesi yakını.",
             "sample_votes": [
                 {
@@ -434,28 +512,40 @@ def seed_treatment_polls() -> int:
                     "support_type": "gecici_yuva",
                     "pledge_amount": Decimal("0.00"),
                     "note": "Taburcu sonrası 10 gün evimde misafir edebilirim.",
-                    "contact_info": "0538 745 09 18",
+                    "contact_info": SAMPLE_PERSON_PHONE,
                 },
             ],
         },
         {
-            "title": "Beşiktaş Parkında Kanadı İncinen Yavru Karga Rehabilitasyonu",
+            "base_title": "Beşiktaş Parkında Kanadı İncinen Yavru Karga Rehabilitasyonu",
             "city": "İstanbul",
             "district": "Beşiktaş",
             "animal_type": "kus_karga",
-            "image_url": "https://images.unsplash.com/photo-1549608276-5786777e6587?auto=format&fit=crop&w=900&q=80",
+            "image_candidates": [
+                "yavru-karga.jpg",
+                "yavru-karga.jpeg",
+                "yavru-karga.png",
+                "yavru-karga.webp",
+                "karga.jpg",
+                "karga.png",
+                "karga.webp",
+                "kus.jpg",
+                "kus.png",
+                "poll-3.jpg",
+                "poll-3.png",
+                "poll-3.webp",
+            ],
             "is_wildlife": True,
-            "clinic_verified": True,
             "animal_info": (
-                "Kedi saldırısı sonrası sol kanadını toplayamayan yavru leş kargası hava delikli "
+                "Örnek ilan: Kedi saldırısı sonrası sol kanadını toplayamayan yavru leş kargası hava delikli "
                 "kutuda kliniğe ulaştırıldı. Kanat röntgeni, antibiyotik tedavisi ve DKMP rehabilitasyon nakli gerekiyor."
             ),
             "estimated_cost": Decimal("2100.00"),
             "status": "aktif",
-            "contact_name": "Kerem Aydın",
-            "contact_phone": "0534 720 34 19",
-            "clinic_name": "Kanatlı & Egzotik Veteriner Polikliniği",
-            "clinic_phone": "0212 260 44 82",
+            "contact_name": "Kerem Aydın (Örnek)",
+            "contact_phone": SAMPLE_PERSON_PHONE,
+            "clinic_name": "Kanatlı & Egzotik Örnek Polikliniği",
+            "clinic_phone": SAMPLE_PERSON_PHONE,
             "location_detail": "Abbasağa Parkı üst giriş merdivenleri yanı.",
             "sample_votes": [
                 {
@@ -463,35 +553,45 @@ def seed_treatment_polls() -> int:
                     "support_type": "maddi_destek",
                     "pledge_amount": Decimal("650.00"),
                     "note": "Kanat röntgeni ve ilk antibiyotik masrafı için kliniği aradım.",
-                    "contact_info": "0537 880 12 45",
+                    "contact_info": SAMPLE_PERSON_PHONE,
                 },
                 {
                     "volunteer_name": "Oğuzhan Şen",
                     "support_type": "veteriner_ulasim",
                     "pledge_amount": Decimal("0.00"),
                     "note": "Tedavi sonrası DKMP rehabilitasyon merkezine naklini üstlenebilirim.",
-                    "contact_info": "0541 392 80 10",
+                    "contact_info": SAMPLE_PERSON_PHONE,
                 },
             ],
         },
         {
-            "title": "Karşıyaka'da Gündüz Bitkin Bulunan Yaralı Kirpi Klinik Bakımı",
+            "base_title": "Karşıyaka'da Gündüz Bitkin Bulunan Yaralı Kirpi Klinik Bakımı",
             "city": "İzmir",
             "district": "Karşıyaka",
             "animal_type": "kirpi",
-            "image_url": "https://images.unsplash.com/photo-1584553421349-3557471bed79?auto=format&fit=crop&w=900&q=80",
+            "image_candidates": [
+                "yarali-kirpi.jpg",
+                "yarali-kirpi.jpeg",
+                "yarali-kirpi.png",
+                "yarali-kirpi.webp",
+                "kirpi.jpg",
+                "kirpi.png",
+                "kirpi.webp",
+                "poll-4.jpg",
+                "poll-4.png",
+                "poll-4.webp",
+            ],
             "is_wildlife": True,
-            "clinic_verified": True,
             "animal_info": (
-                "Bostanlı yürüyüş yolu kenarında gündüz güneş altında aşırı susuz ve arka bacağında "
+                "Örnek ilan: Bostanlı yürüyüş yolu kenarında gündüz güneş altında aşırı susuz ve arka bacağında "
                 "sıyrıkla bulunan yetişkin kirpi kliniğe alındı. Sıvı sağaltımı, parazit temizliği ve yara bakımı uygulanıyor."
             ),
             "estimated_cost": Decimal("1850.00"),
             "status": "aktif",
-            "contact_name": "Melis Çelik",
-            "contact_phone": "0539 415 35 72",
-            "clinic_name": "Karşıyaka Doğa & Yaban Dostu Veteriner Kliniği",
-            "clinic_phone": "0232 369 18 40",
+            "contact_name": "Melis Çelik (Örnek)",
+            "contact_phone": SAMPLE_PERSON_PHONE,
+            "clinic_name": "Karşıyaka Örnek Veteriner Kliniği",
+            "clinic_phone": SAMPLE_PERSON_PHONE,
             "location_detail": "Bostanlı Rekreasyon Alanı bisiklet yolu çardak arkası.",
             "sample_votes": [
                 {
@@ -499,28 +599,37 @@ def seed_treatment_polls() -> int:
                     "support_type": "maddi_destek",
                     "pledge_amount": Decimal("500.00"),
                     "note": "Serum ve oksijen kabini masrafına destek sözü.",
-                    "contact_info": "0532 604 99 11",
+                    "contact_info": SAMPLE_PERSON_PHONE,
                 },
             ],
         },
         {
-            "title": "Muratpaşa'da Kabuğu Çatlayan Kara Kaplumbağası Onarım Tedavisi",
+            "base_title": "Muratpaşa'da Kabuğu Çatlayan Kara Kaplumbağası Onarım Tedavisi",
             "city": "Antalya",
             "district": "Muratpaşa",
             "animal_type": "kaplumbaga",
-            "image_url": "https://images.unsplash.com/photo-1437622368342-7a3d73a34c8f?auto=format&fit=crop&w=900&q=80",
+            "image_candidates": [
+                "kaplumbaga.jpg",
+                "kaplumbaga.jpeg",
+                "kaplumbaga.png",
+                "kaplumbaga.webp",
+                "kara-kaplumbagasi.jpg",
+                "kara-kaplumbagasi.png",
+                "poll-5.jpg",
+                "poll-5.png",
+                "poll-5.webp",
+            ],
             "is_wildlife": True,
-            "clinic_verified": True,
             "animal_info": (
-                "Yol kenarında araç sürtmesi sonucu üst kabuğunda çatlak oluşan kara kaplumbağası "
+                "Örnek ilan: Yol kenarında araç sürtmesi sonucu üst kabuğunda çatlak oluşan kara kaplumbağası "
                 "koruma altına alındı. Steril kabuk sabitleme ve enfeksiyon önleyici tedavi yapılıyor."
             ),
             "estimated_cost": Decimal("2600.00"),
             "status": "aktif",
-            "contact_name": "Serkan Yılmaz",
-            "contact_phone": "0530 912 07 44",
-            "clinic_name": "Akdeniz Egzotik ve Yaban Hayatı Kliniği",
-            "clinic_phone": "0242 321 65 90",
+            "contact_name": "Serkan Yılmaz (Örnek)",
+            "contact_phone": SAMPLE_PERSON_PHONE,
+            "clinic_name": "Akdeniz Örnek Yaban Hayatı Kliniği",
+            "clinic_phone": SAMPLE_PERSON_PHONE,
             "location_detail": "Lara Eski Yol koruluk sınırı, yürüyüş parkuru girişi.",
             "sample_votes": [
                 {
@@ -533,23 +642,33 @@ def seed_treatment_polls() -> int:
             ],
         },
         {
-            "title": "Moda Sahilinde Göz Enfeksiyonlu Tekir Kedi Bakımı",
+            "base_title": "Moda Sahilinde Göz Enfeksiyonlu Tekir Kedi Bakımı",
             "city": "İstanbul",
             "district": "Kadıköy",
             "animal_type": "kedi",
-            "image_url": "https://images.unsplash.com/photo-1573865526739-10659fec78a5?auto=format&fit=crop&w=900&q=80",
+            "image_candidates": [
+                "tekir-kedi.jpg",
+                "tekir-kedi.jpeg",
+                "tekir-kedi.png",
+                "tekir-kedi.webp",
+                "kedi-2.jpg",
+                "kedi-2.png",
+                "kedi-2.webp",
+                "poll-6.jpg",
+                "poll-6.png",
+                "poll-6.webp",
+            ],
             "is_wildlife": False,
-            "clinic_verified": True,
             "animal_info": (
-                "Her iki gözünde ileri derecede enfeksiyon bulunan yavru tekir kedi "
+                "Örnek ilan: Her iki gözünde ileri derecede enfeksiyon bulunan yavru tekir kedi "
                 "muayene edildi, damla ve klinik gözetim süreci sürüyor."
             ),
             "estimated_cost": Decimal("2400.00"),
             "status": "aktif",
-            "contact_name": "Zeynep Demir",
-            "contact_phone": "0536 340 21 95",
-            "clinic_name": "Moda Sahil Veteriner Kliniği",
-            "clinic_phone": "0216 338 54 12",
+            "contact_name": "Zeynep Demir (Örnek)",
+            "contact_phone": SAMPLE_PERSON_PHONE,
+            "clinic_name": "Moda Örnek Veteriner Kliniği",
+            "clinic_phone": SAMPLE_PERSON_PHONE,
             "location_detail": "Moda Sahil Parkı çay bahçesi altı, belediye kedi evleri önü.",
             "sample_votes": [
                 {
@@ -565,31 +684,36 @@ def seed_treatment_polls() -> int:
 
     inserted = 0
     for item in sample_polls:
-        existing = TreatmentPoll.query.filter_by(
-            title=item["title"],
-            city=item["city"],
-            district=item["district"],
+        base_title = item["base_title"]
+        sample_title = f"{SAMPLE_POLL_PREFIX}{base_title}"
+        resolved_image = _resolve_local_poll_image(item["image_candidates"])
+
+        existing = TreatmentPoll.query.filter(
+            TreatmentPoll.city == item["city"],
+            TreatmentPoll.district == item["district"],
+            TreatmentPoll.title.in_([base_title, sample_title]),
         ).first()
+
         if existing is not None:
-            # Eski seed kaydı varsa eksik fotoğraf, tür ve iletişim/klinik alanlarını veri çoğaltmadan tamamla
-            if not existing.animal_type and item.get("animal_type"):
-                existing.animal_type = item["animal_type"]
-            if not existing.image_url and item.get("image_url"):
-                existing.image_url = item["image_url"]
-            if existing.is_wildlife is None:
-                existing.is_wildlife = bool(item.get("is_wildlife", False))
-            if existing.clinic_verified is None:
-                existing.clinic_verified = bool(item.get("clinic_verified", True))
-            if not existing.contact_name and item["contact_name"]:
-                existing.contact_name = item["contact_name"]
-            if not existing.contact_phone and item["contact_phone"]:
-                existing.contact_phone = item["contact_phone"]
-            if not existing.clinic_name and item["clinic_name"]:
-                existing.clinic_name = item["clinic_name"]
-            if not existing.clinic_phone and item["clinic_phone"]:
-                existing.clinic_phone = item["clinic_phone"]
-            if not existing.location_detail and item["location_detail"]:
-                existing.location_detail = item["location_detail"]
+            # Mevcut örnek kayıtları güncelle: Örnek ilan etiketi, sahte olmayan telefon, clinic_verified=False, stok fotoğraf temizliği
+            existing.title = sample_title
+            existing.is_sample = True
+            existing.clinic_verified = False
+            existing.contact_name = item["contact_name"]
+            existing.contact_phone = SAMPLE_PERSON_PHONE
+            existing.clinic_name = item["clinic_name"]
+            existing.clinic_phone = SAMPLE_PERSON_PHONE
+            existing.animal_type = item["animal_type"]
+            existing.is_wildlife = bool(item["is_wildlife"])
+            existing.animal_info = item["animal_info"]
+            if not existing.image_url or "unsplash.com" in existing.image_url:
+                existing.image_url = resolved_image
+            elif resolved_image and existing.image_url.startswith("/images/polls/"):
+                existing.image_url = resolved_image
+
+            for vote in existing.votes:
+                if vote.contact_info:
+                    vote.contact_info = SAMPLE_PERSON_PHONE
             continue
 
         sample_votes = item["sample_votes"]
@@ -598,21 +722,22 @@ def seed_treatment_polls() -> int:
             Decimal("0.00"),
         )
         poll = TreatmentPoll(
-            title=item["title"],
+            title=sample_title,
             city=item["city"],
             district=item["district"],
             animal_type=item["animal_type"],
-            image_url=item["image_url"],
+            image_url=resolved_image,
             is_wildlife=item["is_wildlife"],
-            clinic_verified=item["clinic_verified"],
+            clinic_verified=False,
+            is_sample=True,
             animal_info=item["animal_info"],
             estimated_cost=item["estimated_cost"],
             pledged_amount=pledged_total,
             status=item["status"],
             contact_name=item["contact_name"],
-            contact_phone=item["contact_phone"],
+            contact_phone=SAMPLE_PERSON_PHONE,
             clinic_name=item["clinic_name"],
-            clinic_phone=item["clinic_phone"],
+            clinic_phone=SAMPLE_PERSON_PHONE,
             location_detail=item["location_detail"],
         )
         db.session.add(poll)
@@ -655,7 +780,7 @@ def run_seed() -> None:
         print("=== PatiNokta Seed Tamamlandı ===")
         if admin is not None:
             print(
-                f"Yönetici: {admin.email} ({'yeni oluşturuldu' if admin_created else 'zaten mevcut'})"
+                f"Yönetici: {admin.email} ({'yeni oluşturuldu' if admin_created else 'zaten mevcut / rol korundu'})"
             )
         else:
             print("Yönetici: Atlandı (ADMIN_EMAIL / ADMIN_PASSWORD eksik)")

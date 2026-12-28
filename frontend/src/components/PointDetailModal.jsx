@@ -64,8 +64,10 @@ export default function PointDetailModal({
   onClose,
   point,
   reloadVersion = 0,
+  currentUser = null,
   defaultAuthorName = '',
   isAdmin = false,
+  onRequireAuth,
   onOpenFeed,
   onDeletePoint,
   onNoteCreated,
@@ -173,19 +175,14 @@ export default function PointDetailModal({
     event.preventDefault();
     if (isSubmittingNote || !point?.id) return;
 
+    if (!currentUser) {
+      onRequireAuth?.('Gönüllü notu eklemek için lütfen giriş yapın.');
+      return;
+    }
+
     const nextErrors = {};
-    const trimmedAuthor = authorName.trim();
-    const cleanAuthor = stripHtmlTags(trimmedAuthor);
     const trimmedMessage = message.trim();
     const cleanMessage = stripHtmlTags(trimmedMessage);
-
-    if (!cleanAuthor) {
-      nextErrors.author_name = 'Gönüllü adı zorunludur.';
-    } else if (cleanAuthor.length < 2) {
-      nextErrors.author_name = 'Gönüllü adı en az 2 karakter olmalıdır.';
-    } else if (cleanAuthor.length > MAX_AUTHOR_LENGTH) {
-      nextErrors.author_name = `Gönüllü adı en fazla ${MAX_AUTHOR_LENGTH} karakter olabilir.`;
-    }
 
     if (!cleanMessage) {
       nextErrors.message = 'Not mesajı boş bırakılamaz.';
@@ -203,7 +200,6 @@ export default function PointDetailModal({
 
     try {
       const response = await createPointNote(point.id, {
-        author_name: trimmedAuthor,
         message: trimmedMessage,
         is_urgent: isUrgent,
       });
@@ -246,6 +242,13 @@ export default function PointDetailModal({
   };
 
   const activePoint = detail || point;
+  const canDeleteActivePoint =
+    Boolean(isAdmin) ||
+    Boolean(
+      currentUser?.id &&
+        activePoint?.owner_id &&
+        Number(activePoint.owner_id) === Number(currentUser.id),
+    );
   const isFed = activePoint?.status === 'fed';
   const animalMeta = getAnimalMeta(activePoint?.animal_type);
   const densityMeta = getDensityMeta(activePoint?.density);
@@ -267,7 +270,7 @@ export default function PointDetailModal({
         >
           Kapat
         </button>
-        {isAdmin && activePoint && onDeletePoint && (
+        {canDeleteActivePoint && activePoint && onDeletePoint && (
           <button
             type="button"
             onClick={() => onDeletePoint(activePoint)}
@@ -569,12 +572,15 @@ export default function PointDetailModal({
                           >
                             {formatRelativeTime(note.created_at, 'Tarih bilinmiyor')}
                           </time>
-                          {isAdmin && (
+                          {(isAdmin ||
+                            (currentUser?.id &&
+                              note.user_id &&
+                              Number(note.user_id) === Number(currentUser.id))) && (
                             <button
                               type="button"
                               onClick={() => setDeleteNoteTarget(note)}
                               aria-label={`${note.author_name} gönüllüsünün notunu sil`}
-                              title="Yönetici: Notu sil"
+                              title="Notu sil"
                               className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-[#FEF2F2] hover:text-[#DC2626]"
                             >
                               <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -610,49 +616,30 @@ export default function PointDetailModal({
                   </div>
                 )}
 
-                <div>
-                  <label
-                    htmlFor="note-author-name"
-                    className="mb-1 block text-xs font-semibold text-slate-700"
-                  >
-                    Adınız / Gönüllü Adı{' '}
-                    <span className="text-[#DC2626]" aria-hidden="true">*</span>
-                  </label>
-                  <input
-                    id="note-author-name"
-                    type="text"
-                    required
-                    aria-required="true"
-                    value={authorName}
-                    maxLength={MAX_AUTHOR_LENGTH}
-                    disabled={isSubmittingNote}
-                    aria-invalid={Boolean(noteErrors.author_name)}
-                    aria-describedby={
-                      noteErrors.author_name ? 'note-author-err' : undefined
-                    }
-                    onChange={(event) => {
-                      setAuthorName(event.target.value);
-                      if (noteErrors.author_name) {
-                        setNoteErrors((prev) => ({ ...prev, author_name: '' }));
+                {currentUser ? (
+                  <p className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-600">
+                    Notunuz{' '}
+                    <strong className="font-bold text-slate-900">
+                      {currentUser.name}
+                    </strong>{' '}
+                    olarak paylaşılacaktır.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-[#FFFBEB] px-3.5 py-2.5 text-xs text-[#92400E]">
+                    <span className="font-semibold">
+                      Not eklemek için giriş yapmanız gerekmektedir.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onRequireAuth?.('Gönüllü notu eklemek için lütfen giriş yapın.')
                       }
-                      if (noteSubmitError) setNoteSubmitError('');
-                    }}
-                    placeholder="Örn. Mehmet Demir"
-                    className={`min-h-[44px] w-full rounded-xl border bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:outline-none disabled:bg-slate-100 ${
-                      noteErrors.author_name
-                        ? 'border-[#DC2626] focus:border-[#DC2626]'
-                        : 'border-slate-200 focus:border-[#15803D]'
-                    }`}
-                  />
-                  {noteErrors.author_name && (
-                    <p
-                      id="note-author-err"
-                      className="mt-1 text-xs font-medium text-[#DC2626]"
+                      className="min-h-[36px] rounded-lg bg-[#15803D] px-3 py-1 font-bold text-white hover:bg-[#166534]"
                     >
-                      {noteErrors.author_name}
-                    </p>
-                  )}
-                </div>
+                      Giriş Yap
+                    </button>
+                  </div>
+                )}
 
                 <div>
                   <div className="mb-1 flex items-center justify-between gap-2">

@@ -108,6 +108,7 @@ def list_vets():
 
 @vets_bp.post("")
 @limiter.limit("10 per minute")
+@require_admin
 def create_vet():
     data = require_json_body(request)
 

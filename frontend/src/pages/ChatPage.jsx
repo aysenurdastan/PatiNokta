@@ -155,8 +155,10 @@ export default function ChatPage({
   loadingCities = false,
   defaultCity = '',
   targetRoom = '',
+  currentUser = null,
   defaultNickname = '',
   isAdmin = false,
+  onRequireAuth,
   onShowToast,
 }) {
   const roomSelectId = useId();
@@ -483,23 +485,15 @@ export default function ChatPage({
     event?.preventDefault();
     if (isSubmitting) return;
 
-    const cleanNickname = stripHtmlTags(nickname);
+    if (!currentUser) {
+      onRequireAuth?.('Sohbete mesaj yazmak için lütfen giriş yapın.');
+      return;
+    }
+
     const cleanMessage = stripHtmlTags(messageText);
 
     let hasError = false;
-    if (cleanNickname.length < MIN_NICKNAME_LENGTH) {
-      setNicknameError(
-        `Gönüllü takma adı en az ${MIN_NICKNAME_LENGTH} karakter olmalıdır.`,
-      );
-      hasError = true;
-    } else if (cleanNickname.length > MAX_NICKNAME_LENGTH) {
-      setNicknameError(
-        `Gönüllü takma adı en fazla ${MAX_NICKNAME_LENGTH} karakter olabilir.`,
-      );
-      hasError = true;
-    } else {
-      setNicknameError('');
-    }
+    setNicknameError('');
 
     if (cleanMessage.length < 1) {
       setFormError('Lütfen göndermek için bir mesaj yazın.');
@@ -519,14 +513,8 @@ export default function ChatPage({
     try {
       const response = await sendChatMessage({
         room_city: roomToSend,
-        sender_name: cleanNickname,
         message: cleanMessage,
       });
-
-      writeStoredNickname(cleanNickname);
-      if (nickname !== cleanNickname) {
-        setNickname(cleanNickname);
-      }
 
       const created = response?.chat_message;
       if (
@@ -946,9 +934,21 @@ export default function ChatPage({
 
                     const msg = item.data;
                     const isOwn =
+                      Boolean(
+                        currentUser?.id &&
+                          msg.user_id &&
+                          Number(msg.user_id) === Number(currentUser.id),
+                      ) ||
                       sentMessageIds.has(msg.id) ||
                       (normalizedNickname.length >= MIN_NICKNAME_LENGTH &&
                         normalizeTr(msg.sender_name) === normalizedNickname);
+                    const canDeleteMsg =
+                      isAdmin ||
+                      Boolean(
+                        currentUser?.id &&
+                          msg.user_id &&
+                          Number(msg.user_id) === Number(currentUser.id),
+                      );
                     const avatar = getAvatarMeta(msg.sender_name);
                     const clockTime = formatClockTime(msg.created_at);
                     const relativeTime = formatRelativeTime(
@@ -1024,12 +1024,12 @@ export default function ChatPage({
                               </p>
                             </div>
 
-                            {isAdmin && (
+                            {canDeleteMsg && (
                               <button
                                 type="button"
                                 onClick={() => setDeleteTarget(msg)}
                                 aria-label={`${msg.sender_name} kullanıcısının mesajını sil`}
-                                title="Uygunsuz mesajı sil"
+                                title="Mesajı sil"
                                 className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-[#FEF2F2] hover:text-[#DC2626]"
                               >
                                 <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -1059,117 +1059,109 @@ export default function ChatPage({
           </div>
 
           {/* Alt Beyaz Mesaj Yazma Kutusu + Koyu Petrol Mavisi Gönder Butonu */}
-          <form
-            onSubmit={handleSendMessage}
-            noValidate
-            className="border-t border-slate-200 bg-white p-3.5 sm:p-4"
-          >
-            <div className="mb-2.5 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-              <label
-                htmlFor={nicknameId}
-                className="flex shrink-0 items-center gap-1.5 text-xs font-bold text-slate-700"
-              >
-                <User className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-                <span>Gönüllü Adınız</span>
-              </label>
-              <div className="flex-1 sm:max-w-xs">
-                <input
-                  id={nicknameId}
-                  type="text"
-                  value={nickname}
-                  onChange={handleNicknameChange}
-                  maxLength={MAX_NICKNAME_LENGTH}
-                  autoComplete="nickname"
-                  placeholder="Örn: Ayşe K. veya PatiDostu"
-                  aria-invalid={Boolean(nicknameError)}
-                  className={`min-h-[44px] w-full rounded-xl border bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:bg-white focus:outline-none ${
-                    nicknameError
-                      ? 'border-red-300 focus:border-[#DC2626]'
-                      : 'border-slate-200 focus:border-[#087E8B]'
-                  }`}
-                />
-              </div>
-            </div>
-
-            {nicknameError && (
-              <p
-                role="alert"
-                className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[#DC2626]"
-              >
-                <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{nicknameError}</span>
-              </p>
-            )}
-
-            <div className="flex items-end gap-2.5">
-              <div className="flex-1">
-                <label htmlFor={messageId} className="sr-only">
-                  Mesajınız
-                </label>
-                <textarea
-                  ref={messageInputRef}
-                  id={messageId}
-                  rows={2}
-                  value={messageText}
-                  onChange={handleMessageChange}
-                  onKeyDown={handleMessageKeyDown}
-                  maxLength={MAX_MESSAGE_LENGTH}
-                  disabled={isSubmitting}
-                  placeholder={messagePlaceholder}
-                  aria-invalid={Boolean(formError)}
-                  className={`block min-h-[52px] max-h-32 w-full resize-y rounded-xl border bg-white px-3.5 py-2.5 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 transition-colors focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
-                    formError
-                      ? 'border-red-300 focus:border-[#DC2626]'
-                      : 'border-slate-200 focus:border-[#087E8B]'
-                  }`}
-                />
+          {currentUser ? (
+            <form
+              onSubmit={handleSendMessage}
+              noValidate
+              className="border-t border-slate-200 bg-white p-3.5 sm:p-4"
+            >
+              <div className="mb-2 flex items-center gap-1.5 text-xs text-slate-600">
+                <User className="h-3.5 w-3.5 text-[#087E8B]" aria-hidden="true" />
+                <span>
+                  Oturum:{' '}
+                  <strong className="font-bold text-slate-900">
+                    {currentUser.name}
+                  </strong>
+                </span>
               </div>
 
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                aria-label="Mesajı gönder"
-                className="inline-flex min-h-[52px] min-w-[52px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0B3954] px-5 text-sm font-extrabold text-white shadow-sm transition-colors hover:bg-[#082C41] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {isSubmitting ? (
-                  <Loader2
-                    className="h-4 w-4 animate-spin"
-                    aria-hidden="true"
+              <div className="flex items-end gap-2.5">
+                <div className="flex-1">
+                  <label htmlFor={messageId} className="sr-only">
+                    Mesajınız
+                  </label>
+                  <textarea
+                    ref={messageInputRef}
+                    id={messageId}
+                    rows={2}
+                    value={messageText}
+                    onChange={handleMessageChange}
+                    onKeyDown={handleMessageKeyDown}
+                    maxLength={MAX_MESSAGE_LENGTH}
+                    disabled={isSubmitting}
+                    placeholder={messagePlaceholder}
+                    aria-invalid={Boolean(formError)}
+                    className={`block min-h-[52px] max-h-32 w-full resize-y rounded-xl border bg-white px-3.5 py-2.5 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 transition-colors focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
+                      formError
+                        ? 'border-red-300 focus:border-[#DC2626]'
+                        : 'border-slate-200 focus:border-[#087E8B]'
+                    }`}
                   />
-                ) : (
-                  <Send className="h-4 w-4" aria-hidden="true" />
-                )}
-                <span>Gönder</span>
-              </button>
-            </div>
+                </div>
 
-            <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
-              <div className="min-w-0">
-                {formError ? (
-                  <p
-                    role="alert"
-                    className="flex items-center gap-1 font-semibold text-[#DC2626]"
-                  >
-                    <AlertCircle
-                      className="h-3.5 w-3.5 shrink-0"
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  aria-label="Mesajı gönder"
+                  className="inline-flex min-h-[52px] min-w-[52px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0B3954] px-5 text-sm font-extrabold text-white shadow-sm transition-colors hover:bg-[#082C41] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isSubmitting ? (
+                    <Loader2
+                      className="h-4 w-4 animate-spin"
                       aria-hidden="true"
                     />
-                    <span className="truncate">{formError}</span>
-                  </p>
-                ) : (
-                  <span className="text-slate-500">
-                    Enter: Gönder · Shift+Enter: Yeni satır
-                  </span>
-                )}
+                  ) : (
+                    <Send className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  <span>Gönder</span>
+                </button>
               </div>
-              <span
-                className={`shrink-0 tabular-nums ${charCountClass}`}
-                aria-live="polite"
+
+              <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
+                <div className="min-w-0">
+                  {formError ? (
+                    <p
+                      role="alert"
+                      className="flex items-center gap-1 font-semibold text-[#DC2626]"
+                    >
+                      <AlertCircle
+                        className="h-3.5 w-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{formError}</span>
+                    </p>
+                  ) : (
+                    <span className="text-slate-500">
+                      Enter: Gönder · Shift+Enter: Yeni satır
+                    </span>
+                  )}
+                </div>
+                <span
+                  className={`shrink-0 tabular-nums ${charCountClass}`}
+                  aria-live="polite"
+                >
+                  {charCount} / {MAX_MESSAGE_LENGTH}
+                </span>
+              </div>
+            </form>
+          ) : (
+            <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-4 py-4 sm:flex-row sm:px-5">
+              <p className="text-xs font-medium text-slate-600 sm:text-sm">
+                Sohbet geçmişini herkes okuyabilir. Mesaj yazmak ve koordinasyona
+                katılmak için giriş yapın.
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  onRequireAuth?.('Sohbete mesaj yazmak için lütfen giriş yapın.')
+                }
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#15803D] px-5 py-2 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#166534]"
               >
-                {charCount} / {MAX_MESSAGE_LENGTH}
-              </span>
+                <User className="h-4 w-4" aria-hidden="true" />
+                <span>Giriş Yap ve Mesaj Yaz</span>
+              </button>
             </div>
-          </form>
+          )}
         </section>
       </div>
 

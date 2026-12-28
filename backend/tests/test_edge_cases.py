@@ -67,6 +67,8 @@ class EdgeCaseTestSuite(unittest.TestCase):
         self.ctx.push()
         db.create_all()
         limiter.reset()
+        # Varsayılan istemci yönetici oturumuyla; anon istemci girişsiz
+        self.anon = self.app.test_client()
         self.client = self.app.test_client()
 
         # Test kullanıcıları (admin ve yetkisiz gönüllü)
@@ -140,6 +142,7 @@ class EdgeCaseTestSuite(unittest.TestCase):
 
         self.admin_token = generate_admin_token(self.admin_user)
         self.regular_token = generate_admin_token(self.regular_user)
+        self.client.environ_base["HTTP_AUTHORIZATION"] = f"Bearer {self.admin_token}"
 
     def tearDown(self) -> None:
         db.session.remove()
@@ -274,7 +277,8 @@ class EdgeCaseTestSuite(unittest.TestCase):
         )
         self.assertEqual(resp_mixed.status_code, 201)
         saved = resp_mixed.get_json()["chat_message"]
-        self.assertEqual(saved["sender_name"], "Ayşe")
+        # Gönderen adı istekten değil, oturumdaki hesaptan alınır
+        self.assertEqual(saved["sender_name"], "Test Yönetici")
         self.assertEqual(saved["message"], "Mama bırakıldı.")
         self.assertNotIn("<script>", saved["message"])
 
@@ -329,7 +333,7 @@ class EdgeCaseTestSuite(unittest.TestCase):
 
         # Tokensiz -> 401
         for method, path in admin_only_calls + [("GET", "/api/auth/me")]:
-            resp = self.client.open(path, method=method)
+            resp = self.anon.open(path, method=method)
             self.assertEqual(resp.status_code, 401, f"{method} {path} tokensiz 401 dönmeli")
 
         # Geçersiz token -> 401
@@ -461,15 +465,40 @@ class EdgeCaseTestSuite(unittest.TestCase):
         self.assertTrue(Config.SESSION_COOKIE_HTTPONLY)
         self.assertEqual(Config.SESSION_COOKIE_SAMESITE, "Lax")
 
+        PG_URI = "postgresql://u:p@localhost:5432/db"
+
         class MissingSecretProdConfig(TestConfig):
             FLASK_ENV = "production"
+            TESTING = False
             SECRET_KEY = None
+            SQLALCHEMY_DATABASE_URI = PG_URI
+
+        class MissingDbProdConfig(TestConfig):
+            FLASK_ENV = "production"
+            TESTING = False
+            SECRET_KEY = "a" * 64
+            SQLALCHEMY_DATABASE_URI = ""
+
+        with self.assertRaises(RuntimeError):
+            create_app(MissingDbProdConfig)
+
+        class SqliteVercelConfig(TestConfig):
+            FLASK_ENV = "development"
+            IS_VERCEL = True
+            TESTING = False
+            SECRET_KEY = "a" * 64
+            SQLALCHEMY_DATABASE_URI = "sqlite:////tmp/x.db"
+
+        with self.assertRaises(RuntimeError):
+            create_app(SqliteVercelConfig)
 
         with self.assertRaises(RuntimeError):
             create_app(MissingSecretProdConfig)
 
         class WeakSecretProdConfig(TestConfig):
             FLASK_ENV = "production"
+            TESTING = False
+            SQLALCHEMY_DATABASE_URI = PG_URI
             SECRET_KEY = "degistiriniz-guclu-rastgele-bir-anahtar-giriniz"
 
         with self.assertRaises(RuntimeError):
@@ -477,6 +506,8 @@ class EdgeCaseTestSuite(unittest.TestCase):
 
         class WildcardCorsProdConfig(TestConfig):
             FLASK_ENV = "production"
+            TESTING = False
+            SQLALCHEMY_DATABASE_URI = PG_URI
             SECRET_KEY = "a" * 64
             CORS_ORIGINS = ["*"]
 
@@ -707,7 +738,8 @@ class EdgeCaseTestSuite(unittest.TestCase):
         self.assertEqual(resp_create.status_code, 201)
         poll_data = resp_create.get_json()["poll"]
         self.assertEqual(poll_data["title"], "Klinik Teyitli Tedavi Anketi")
-        self.assertEqual(poll_data["contact_name"], "Elif Yılmaz")
+        self.assertEqual(poll_data["contact_name"], "Test Yönetici")
+        self.assertFalse(poll_data["clinic_verified"])
         self.assertEqual(poll_data["contact_phone"], "0532 111 22 33")
         self.assertEqual(poll_data["clinic_name"], "Pati Dostu Kliniği")
         self.assertEqual(poll_data["clinic_phone"], "0378 227 45 60")
@@ -847,7 +879,7 @@ class EdgeCaseTestSuite(unittest.TestCase):
         self.assertEqual(created_poll["title"], "Kanadı İncinen Karga Tedavisi")
         self.assertEqual(created_poll["animal_type"], "kus_karga")
         self.assertTrue(created_poll["is_wildlife"])
-        self.assertTrue(created_poll["clinic_verified"])
+        self.assertFalse(created_poll["clinic_verified"])
         self.assertTrue(created_poll["image_url"].startswith("/api/uploads/poll_"))
         self.assertTrue(created_poll["image_url"].endswith(".png"))
 
@@ -901,6 +933,141 @@ class EdgeCaseTestSuite(unittest.TestCase):
             statuses.append(resp.status_code)
         self.assertEqual(statuses[:10], [401] * 10)
         self.assertEqual(statuses[10], 429)
+
+    # --- 19. Girişsiz yazma uçları 401 ---
+    def test_anonymous_writes_return_401(self) -> None:
+        calls = [
+            ("POST", "/api/points", {"title": "Test Nokta"}),
+            ("POST", f"/api/points/{self.point.id}/feed", {}),
+            ("POST", f"/api/points/{self.point.id}/notes", {"message": "x"}),
+            ("POST", "/api/chat/messages", {"message": "merhaba"}),
+            ("POST", "/api/polls", {"title": "Test"}),
+            ("POST", f"/api/polls/{self.poll.id}/vote", {"support_type": "paylasim"}),
+            ("POST", "/api/vets", {"city": "Bartın"}),
+        ]
+        for method, path, body in calls:
+            resp = self.anon.open(path, method=method, json=body)
+            self.assertEqual(resp.status_code, 401, f"{method} {path}")
+        resp_up = self.anon.post(
+            "/api/polls/upload", data={}, content_type="multipart/form-data"
+        )
+        self.assertEqual(resp_up.status_code, 401)
+        # Görüntüleme herkese açık
+        self.assertEqual(self.anon.get("/api/points").status_code, 200)
+
+    # --- 20. Sahiplik: başkası silemez (403), sahibi silebilir ---
+    def test_poll_ownership_delete_and_complete(self) -> None:
+        owner_hdrs = self._auth_header(self.regular_token)
+        resp = self.anon.post(
+            "/api/polls",
+            json={
+                "title": "Sahip Testi İlanı",
+                "city": "Bartın",
+                "district": "Merkez",
+                "animal_info": "Sahiplik testi için ilan.",
+                "estimated_cost": 100,
+            },
+            headers=owner_hdrs,
+        )
+        self.assertEqual(resp.status_code, 201)
+        poll_id = resp.get_json()["poll"]["id"]
+
+        other = User(name="Başka Gönüllü", email="baska@test.patinokta.org", role="volunteer")
+        other.set_password("BaskaSifre123!")
+        db.session.add(other)
+        db.session.commit()
+        other_hdrs = self._auth_header(generate_admin_token(other))
+
+        self.assertEqual(
+            self.anon.delete(f"/api/polls/{poll_id}", headers=other_hdrs).status_code, 403
+        )
+        self.assertEqual(
+            self.anon.patch(
+                f"/api/polls/{poll_id}/status", json={}, headers=other_hdrs
+            ).status_code,
+            403,
+        )
+        # Sahibi tamamlandı yapabilir ve silebilir
+        self.assertEqual(
+            self.anon.patch(
+                f"/api/polls/{poll_id}/status", json={}, headers=owner_hdrs
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.anon.delete(f"/api/polls/{poll_id}", headers=owner_hdrs).status_code, 200
+        )
+
+    # --- 21. Veteriner ekleme yalnızca admin ---
+    def test_vet_create_requires_admin(self) -> None:
+        payload = {
+            "city": "Bartın",
+            "district": "Merkez",
+            "institution_name": "Yeni Test Veteriner Müdürlüğü",
+            "phone": "0378 111 22 33",
+        }
+        vol = self._auth_header(self.regular_token)
+        self.assertEqual(self.anon.post("/api/vets", json=payload, headers=vol).status_code, 403)
+        self.assertEqual(self.anon.post("/api/vets", json=payload).status_code, 401)
+        self.assertEqual(self.client.post("/api/vets", json=payload).status_code, 201)
+
+    # --- 22. Şifre değişince eski token geçersiz ---
+    def test_password_change_invalidates_old_token(self) -> None:
+        client = self.app.test_client()
+        login = client.post(
+            "/api/auth/login",
+            json={"email": self.regular_user.email, "password": "GonulluSifre123!"},
+        )
+        old_token = login.get_json()["token"]
+        old_hdrs = self._auth_header(old_token)
+
+        resp = self.app.test_client().post(
+            "/api/auth/change-password",
+            json={
+                "current_password": "GonulluSifre123!",
+                "new_password": "YeniSifre456!",
+                "new_password_confirm": "YeniSifre456!",
+            },
+            headers=old_hdrs,
+        )
+        self.assertEqual(resp.status_code, 200)
+        new_token = resp.get_json()["token"]
+
+        fresh = self.app.test_client()
+        self.assertEqual(fresh.get("/api/auth/me", headers=old_hdrs).status_code, 401)
+        self.assertEqual(
+            fresh.get("/api/auth/me", headers=self._auth_header(new_token)).status_code, 200
+        )
+
+    # --- 23. Yüklenen fotoğraf veritabanından okunabilir ---
+    def test_uploaded_image_readable_from_database(self) -> None:
+        png = (
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+            b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0"
+            b"\x00\x00\x03\x01\x01\x00\xc9\xfe\x92\xef\x00\x00\x00\x00IEND\xaeB`\x82"
+        )
+        resp = self.anon.post(
+            "/api/polls/upload",
+            data={"image": (io.BytesIO(png), "foto.png")},
+            content_type="multipart/form-data",
+            headers=self._auth_header(self.regular_token),
+        )
+        self.assertEqual(resp.status_code, 201)
+        url = resp.get_json()["image_url"]
+        self.assertTrue(url.startswith("/api/uploads/poll_"))
+        got = self.anon.get(url)
+        self.assertEqual(got.status_code, 200)
+        self.assertEqual(got.data, png)
+        got.close()
+
+    # --- 24. Admin hesabı giriş yapabilir ---
+    def test_admin_account_can_login(self) -> None:
+        resp = self.anon.post(
+            "/api/auth/login",
+            json={"email": self.admin_user.email, "password": "GucluTestSifresi123!"},
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_json()["user"]["role"], "admin")
 
 
 if __name__ == "__main__":

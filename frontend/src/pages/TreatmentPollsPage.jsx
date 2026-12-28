@@ -53,6 +53,7 @@ import {
   fetchPolls,
   resolveMediaUrl,
   updatePollStatus,
+  verifyPollClinic,
 } from '../services/api';
 import {
   buildPollAnnouncementText,
@@ -141,8 +142,10 @@ export default function TreatmentPollsPage({
   defaultCity = '',
   defaultDistrict = '',
   prefillPointTitle = '',
+  currentUser = null,
   defaultVolunteerName = '',
   isAdmin = false,
+  onRequireAuth,
   onShowToast,
   onStatsChanged,
   onPollSupported,
@@ -281,6 +284,7 @@ export default function TreatmentPollsPage({
     filters.status,
     debouncedSearch,
     refreshKey,
+    currentUser?.id,
     onShowToast,
   ]);
 
@@ -334,6 +338,12 @@ export default function TreatmentPollsPage({
 
   const handleToggleSupporters = useCallback(
     (pollId) => {
+      if (!currentUser) {
+        onRequireAuth?.(
+          'Destekçi ve katılımcı bilgilerini görüntülemek için lütfen giriş yapın.',
+        );
+        return;
+      }
       setExpandedPollIds((prev) => {
         const next = new Set(prev);
         if (next.has(pollId)) {
@@ -347,7 +357,36 @@ export default function TreatmentPollsPage({
         return next;
       });
     },
-    [votesByPoll, loadingVotes, loadPollVotes],
+    [currentUser, onRequireAuth, votesByPoll, loadingVotes, loadPollVotes],
+  );
+
+  const handleToggleClinicVerified = useCallback(
+    async (poll) => {
+      if (!isAdmin || updatingPollId !== null) return;
+      setUpdatingPollId(poll.id);
+      try {
+        const response = await verifyPollClinic(
+          poll.id,
+          !Boolean(poll.clinic_verified),
+        );
+        const updated = response?.poll;
+        if (updated) {
+          setPolls((prev) =>
+            prev.map((item) => (item.id === updated.id ? updated : item)),
+          );
+        }
+        onShowToast?.(
+          response?.message || 'Klinik teyit durumu güncellendi.',
+          'success',
+          'Klinik Teyidi',
+        );
+      } catch (error) {
+        onShowToast?.(extractErrorMessage(error), 'error', 'Onay güncellenemedi');
+      } finally {
+        setUpdatingPollId(null);
+      }
+    },
+    [isAdmin, updatingPollId, onShowToast],
   );
 
   const handleToggleDescription = useCallback((pollId) => {
@@ -597,7 +636,13 @@ export default function TreatmentPollsPage({
 
           <button
             type="button"
-            onClick={() => setIsCreateOpen(true)}
+            onClick={() => {
+              if (!currentUser) {
+                onRequireAuth?.('Yeni tedavi destek ilanı açmak için lütfen giriş yapın.');
+                return;
+              }
+              setIsCreateOpen(true);
+            }}
             className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#0B3954] px-4 py-2 text-sm font-extrabold text-[#FFB703] shadow-sm transition-colors hover:bg-[#082C41]"
           >
             <Camera className="h-4 w-4" aria-hidden="true" />
@@ -823,11 +868,31 @@ export default function TreatmentPollsPage({
               hasActiveFilters ? 'Filtreleri Temizle' : '+ Fotoğraflı İlan Aç'
             }
             onAction={
-              hasActiveFilters ? handleResetFilters : () => setIsCreateOpen(true)
+              hasActiveFilters
+                ? handleResetFilters
+                : () => {
+                    if (!currentUser) {
+                      onRequireAuth?.(
+                        'Yeni tedavi destek ilanı açmak için lütfen giriş yapın.',
+                      );
+                      return;
+                    }
+                    setIsCreateOpen(true);
+                  }
             }
             secondaryActionLabel={hasActiveFilters ? '+ Fotoğraflı İlan Aç' : undefined}
             onSecondaryAction={
-              hasActiveFilters ? () => setIsCreateOpen(true) : undefined
+              hasActiveFilters
+                ? () => {
+                    if (!currentUser) {
+                      onRequireAuth?.(
+                        'Yeni tedavi destek ilanı açmak için lütfen giriş yapın.',
+                      );
+                      return;
+                    }
+                    setIsCreateOpen(true);
+                  }
+                : undefined
             }
           />
         ) : (
@@ -856,9 +921,16 @@ export default function TreatmentPollsPage({
                 const SpeciesIcon = speciesVisual.icon;
                 const resolvedImg = resolveMediaUrl(poll.image_url);
                 const showPhoto = Boolean(resolvedImg) && !failedImages.has(poll.id);
-                const isClinicVerified =
-                  poll.clinic_verified !== false &&
-                  Boolean(poll.clinic_name || poll.clinic_verified);
+                const isClinicVerified = poll.clinic_verified === true;
+                const isSamplePoll =
+                  poll.is_sample === true ||
+                  String(poll.title || '').startsWith('[Örnek İlan]');
+                const isOwner = Boolean(
+                  currentUser?.id &&
+                    poll.owner_id &&
+                    Number(poll.owner_id) === Number(currentUser.id),
+                );
+                const canManagePoll = Boolean(isAdmin || isOwner || poll.can_manage);
                 const isWildlife =
                   Boolean(poll.is_wildlife) || Boolean(animalMeta.isWildlife);
 
@@ -911,19 +983,20 @@ export default function TreatmentPollsPage({
                           className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
                         />
                       ) : (
-                        <div
-                          className={`flex h-full w-full flex-col items-center justify-center bg-gradient-to-br ${speciesVisual.bgClass} p-4 text-white`}
-                        >
-                          <span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/25 bg-white/15 backdrop-blur-sm">
-                            <SpeciesIcon className="h-7 w-7 text-[#FFB703]" aria-hidden="true" />
+                        <div className="flex h-full w-full flex-col items-center justify-center border-b border-slate-200 bg-slate-100 p-4 text-slate-600">
+                          <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-slate-200 bg-white shadow-sm">
+                            <Camera className="h-6 w-6 text-slate-400" aria-hidden="true" />
                           </span>
-                          <span className="mt-2 text-xs font-extrabold uppercase tracking-wider text-white/90">
+                          <span className="mt-2 text-xs font-bold text-slate-600">
+                            Fotoğraf eklenmedi
+                          </span>
+                          <span className="mt-0.5 text-[11px] font-medium text-slate-400">
                             {animalMeta.label} Tedavi İlanı
                           </span>
                         </div>
                       )}
 
-                      {/* Sol Üst Rozetler: ACİL (#E63946) ve Klinik Teyitli (#087E8B) */}
+                      {/* Sol Üst Rozetler: ACİL (#E63946), Örnek İlan ve Klinik Teyitli (yalnızca true ise) */}
                       <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1.5 pr-3">
                         {isCompleted ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-[#15803D] px-2.5 py-1 text-[11px] font-extrabold text-white shadow-sm">
@@ -934,6 +1007,12 @@ export default function TreatmentPollsPage({
                           <span className="inline-flex items-center gap-1 rounded-full bg-[#E63946] px-2.5 py-1 text-[11px] font-extrabold tracking-wide text-white shadow-sm">
                             <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                             <span>ACİL</span>
+                          </span>
+                        )}
+
+                        {isSamplePoll && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-[#FFFBEB] px-2.5 py-1 text-[11px] font-extrabold text-[#B45309] shadow-sm">
+                            <span>Örnek İlan</span>
                           </span>
                         )}
 
@@ -1102,7 +1181,14 @@ export default function TreatmentPollsPage({
                             <strong className="font-bold text-slate-900">
                               Klinik:
                             </strong>{' '}
-                            {[poll.clinic_name, poll.clinic_phone]
+                            {[
+                              poll.clinic_name,
+                              currentUser
+                                ? poll.clinic_phone
+                                : poll.has_clinic_phone
+                                  ? '(Telefon için giriş yapın)'
+                                  : '',
+                            ]
                               .filter(Boolean)
                               .join(' · ') || 'Klinik bilgisi güncelleniyor'}
                           </span>
@@ -1123,7 +1209,7 @@ export default function TreatmentPollsPage({
                           </p>
                         )}
 
-                        {(poll.contact_name || poll.contact_phone) && (
+                        {(poll.contact_name || poll.contact_phone || poll.has_contact_phone) && (
                           <p className="flex items-start gap-2">
                             <User
                               className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#15803D]"
@@ -1133,7 +1219,14 @@ export default function TreatmentPollsPage({
                               <strong className="font-bold text-slate-900">
                                 Gönüllü:
                               </strong>{' '}
-                              {[poll.contact_name, poll.contact_phone]
+                              {[
+                                poll.contact_name,
+                                currentUser
+                                  ? poll.contact_phone
+                                  : poll.has_contact_phone
+                                    ? '(Telefon için giriş yapın)'
+                                    : '',
+                              ]
                                 .filter(Boolean)
                                 .join(' · ')}
                             </span>
@@ -1161,7 +1254,15 @@ export default function TreatmentPollsPage({
                         {!isCompleted ? (
                           <button
                             type="button"
-                            onClick={() => setVoteTargetPoll(poll)}
+                            onClick={() => {
+                              if (!currentUser) {
+                                onRequireAuth?.(
+                                  'İlana destek olmak için lütfen giriş yapın.',
+                                );
+                                return;
+                              }
+                              setVoteTargetPoll(poll);
+                            }}
                             className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#15803D] px-4 py-2 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#166534]"
                           >
                             <HeartHandshake className="h-4 w-4" aria-hidden="true" />
@@ -1176,7 +1277,7 @@ export default function TreatmentPollsPage({
 
                         {/* Kliniği Ara & WhatsApp Satırı */}
                         <div className="grid grid-cols-2 gap-2">
-                          {clinicTelHref || contactTelHref ? (
+                          {currentUser && (clinicTelHref || contactTelHref) ? (
                             <a
                               href={clinicTelHref || contactTelHref}
                               className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50/80 px-3 py-2 text-xs font-extrabold text-[#087E8B] transition-colors hover:bg-teal-100"
@@ -1186,6 +1287,19 @@ export default function TreatmentPollsPage({
                                 {clinicTelHref ? 'Kliniği Ara' : 'Gönüllüyü Ara'}
                               </span>
                             </a>
+                          ) : !currentUser && (poll.has_clinic_phone || poll.has_contact_phone) ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onRequireAuth?.(
+                                  'İletişim telefonlarını görmek ve aramak için lütfen giriş yapın.',
+                                )
+                              }
+                              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50/80 px-3 py-2 text-xs font-extrabold text-[#087E8B] transition-colors hover:bg-teal-100"
+                            >
+                              <Phone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <span className="truncate">Telefon İçin Giriş</span>
+                            </button>
                           ) : (
                             <button
                               type="button"
@@ -1233,49 +1347,73 @@ export default function TreatmentPollsPage({
                           </button>
                         </div>
 
-                        {isAdmin && (
-                          <div className="flex items-center gap-2 pt-1">
-                            <button
-                              type="button"
-                              disabled={isUpdating || deletingPollId === poll.id}
-                              onClick={() =>
-                                setStatusConfirmTarget({
-                                  poll,
-                                  nextStatus: isCompleted ? 'aktif' : 'tamamlandi',
-                                })
-                              }
-                              className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
-                                isCompleted
-                                  ? 'border-amber-200 bg-[#FFFBEB] text-[#B45309] hover:bg-amber-100/80'
-                                  : 'border-emerald-300 bg-white text-[#15803D] hover:bg-[#F0FDF4]'
-                              }`}
-                            >
-                              {isUpdating ? (
-                                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                              ) : (
-                                <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-                              )}
-                              <span>
-                                {isCompleted
-                                  ? 'İlanı Yeniden Aç'
-                                  : 'Tedavi Tamamlandı'}
-                              </span>
-                            </button>
+                        {canManagePoll && (
+                          <div className="flex flex-col gap-2 pt-1">
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                disabled={isUpdating || deletingPollId === poll.id}
+                                onClick={() => handleToggleClinicVerified(poll)}
+                                className={`inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors disabled:opacity-60 ${
+                                  isClinicVerified
+                                    ? 'border-teal-300 bg-teal-50 text-[#087E8B] hover:bg-teal-100'
+                                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                }`}
+                              >
+                                <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                <span>
+                                  {isClinicVerified
+                                    ? 'Klinik Onayını Kaldır'
+                                    : 'Klinik Teyidini Onayla'}
+                                </span>
+                              </button>
+                            )}
 
-                            <button
-                              type="button"
-                              disabled={isUpdating || deletingPollId === poll.id}
-                              onClick={() => setDeleteConfirmTarget(poll)}
-                              aria-label={`${poll.title} ilanını sil`}
-                              title="Yönetici: İlanı sil"
-                              className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-red-200 bg-[#FEF2F2] text-[#DC2626] transition-colors hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60"
-                            >
-                              {deletingPollId === poll.id ? (
-                                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                              ) : (
-                                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                            <div className="flex items-center gap-2">
+                              {(!isCompleted || isAdmin) && (
+                                <button
+                                  type="button"
+                                  disabled={isUpdating || deletingPollId === poll.id}
+                                  onClick={() =>
+                                    setStatusConfirmTarget({
+                                      poll,
+                                      nextStatus: isCompleted ? 'aktif' : 'tamamlandi',
+                                    })
+                                  }
+                                  className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                                    isCompleted
+                                      ? 'border-amber-200 bg-[#FFFBEB] text-[#B45309] hover:bg-amber-100/80'
+                                      : 'border-emerald-300 bg-white text-[#15803D] hover:bg-[#F0FDF4]'
+                                  }`}
+                                >
+                                  {isUpdating ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                                  ) : (
+                                    <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                  )}
+                                  <span>
+                                    {isCompleted
+                                      ? 'İlanı Yeniden Aç'
+                                      : 'Tedavi Tamamlandı'}
+                                  </span>
+                                </button>
                               )}
-                            </button>
+
+                              <button
+                                type="button"
+                                disabled={isUpdating || deletingPollId === poll.id}
+                                onClick={() => setDeleteConfirmTarget(poll)}
+                                aria-label={`${poll.title} ilanını sil`}
+                                title="İlanı sil"
+                                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-red-200 bg-[#FEF2F2] text-[#DC2626] transition-colors hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60"
+                              >
+                                {deletingPollId === poll.id ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                                ) : (
+                                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                )}
+                              </button>
+                            </div>
                           </div>
                         )}
                       </div>
@@ -1293,9 +1431,11 @@ export default function TreatmentPollsPage({
                         <span className="inline-flex items-center gap-1.5">
                           <Users className="h-4 w-4 text-slate-500" aria-hidden="true" />
                           <span>
-                            {isSupportersOpen
-                              ? 'Destekçileri Gizle'
-                              : `Destekçiler ve Katılımcılar (${participantCount})`}
+                            {!currentUser
+                              ? `Destekçileri Görmek İçin Giriş Yapın (${participantCount})`
+                              : isSupportersOpen
+                                ? 'Destekçileri Gizle'
+                                : `Destekçiler ve Katılımcılar (${participantCount})`}
                           </span>
                         </span>
                         {isSupportersOpen ? (
@@ -1437,6 +1577,7 @@ export default function TreatmentPollsPage({
         isOpen={Boolean(voteTargetPoll)}
         onClose={() => setVoteTargetPoll(null)}
         poll={voteTargetPoll}
+        currentUser={currentUser}
         defaultVolunteerName={defaultVolunteerName}
         onSuccess={handlePollVoted}
       />
@@ -1508,7 +1649,7 @@ export default function TreatmentPollsPage({
             ? 'Tedavi Tamamlandı Olarak İşaretle'
             : 'İlanı Yeniden Aktif Et'
         }
-        subtitle="Bu işlem yönetici yetkisiyle ilanın katılım durumunu günceller."
+        subtitle="Bu işlem ilanın katılım durumunu günceller."
         icon={ShieldCheck}
         iconClassName={
           statusConfirmTarget?.nextStatus === 'tamamlandi'

@@ -1,141 +1,74 @@
 # 🚀 PatiNokta Canlı Yayın (Deployment) ve HTTPS/SSL Rehberi
 
-> **Aktif Canlı Sunucu (HTTPS/SSL):** https://patinokta.vercel.app (Tam Yığın **Vercel Services** — `/api/*` Flask Backend + `/` React/Vite SPA)
+> **Aktif Canlı Sunucu (HTTPS/SSL):** https://patinokta.vercel.app (Tam Yığın **Vercel Services** — `/api/*` Flask Backend + `/` React/Vite SPA + **PostgreSQL**)
 
-Bu rehber, **PatiNokta** platformunu ücretsiz bulut servisleri üzerinde **PostgreSQL + Flask/Gunicorn (Backend) + React/Vite (Frontend)** veya tek projede **Vercel Services** mimarisiyle ve **otomatik HTTPS (SSL)** sertifikasıyla canlıya almak için gereken tüm adımları içerir.
+Bu rehber, **PatiNokta** platformunu **Vercel Services + PostgreSQL (Neon / Supabase / Render PostgreSQL)** mimarisiyle veri kaybı olmadan ve **otomatik HTTPS (SSL)** sertifikasıyla canlıya almak için gereken tüm adımları içerir.
 
 ---
 
-## 1. Canlı Mimari Özeti
+## 1. Canlı Mimari ve Kalıcılık Özeti
 
-| Katman | Önerilen Servis | Kök Dizin | HTTPS (SSL) |
+| Katman | Servis / Yapı | Kök Dizin | Açıklama |
 | :--- | :--- | :--- | :--- |
-| **Veritabanı** | Render PostgreSQL veya Neon PostgreSQL 16 | — | Zorunlu SSL (`sslmode=require`) |
-| **Backend API** | Render Web Service (`gunicorn "app:create_app()"`) | `backend/` | Otomatik Let's Encrypt HTTPS |
-| **Frontend UI** | Vercel veya Netlify Static Site (`vite build`) | `frontend/` | Otomatik HTTPS (SSL) |
+| **Veritabanı** | Neon / Render PostgreSQL 16 (`psycopg2-binary`) | — | Kalıcı veritabanı + fotoğraflar (`uploaded_images` tablosu) |
+| **Backend API** | Vercel Services (`wsgi:app`) veya Gunicorn | `backend/` | `/api/*` REST uçları, 7 günlük imzalı oturum |
+| **Frontend UI** | Vercel Services (`vite build`) | `frontend/` | `/` React 18 SPA arayüzü |
 
-> **Önemli Güvenlik Kuralı:** `SECRET_KEY`, `DATABASE_URL` ve `ADMIN_PASSWORD` değerleri asla GitHub deposuna yazılmaz; yalnızca Render / Vercel panelindeki **Environment Variables** bölümünden tanımlanır.
-
----
-
-## 2. Backend ve PostgreSQL Yayını (Render)
-
-### Seçenek A: `render.yaml` Blueprint ile Tek Tıkla Kurulum (Önerilen)
-
-Depo kökünde hazır bulunan [`render.yaml`](render.yaml) dosyası hem `patinokta-db` (PostgreSQL) veritabanını hem de `patinokta-backend` (Python 3.11 + Gunicorn) servisini otomatik oluşturur:
-
-1. [Render Dashboard](https://dashboard.render.com) hesabınıza giriş yapın.
-2. **New +** → **Blueprint** seçeneğine tıklayın ve GitHub üzerindeki `PatiNokta` deposunu seçin.
-3. Render `render.yaml` dosyasını otomatik tanıyacaktır. Kurulum ekranında şu 3 ortam değişkenini girin:
-   - `CORS_ORIGINS`: Frontend yayına alındıktan sonra elde edeceğiniz HTTPS adresini girin (ör. `https://patinokta.vercel.app`). Başlangıçta geçici olarak `http://localhost:5173` yazıp frontend yayını bitince güncelleyebilirsiniz.
-   - `ADMIN_EMAIL`: Yönetici giriş e-posta adresi (ör. `admin@patinokta.org`).
-   - `ADMIN_PASSWORD`: Güçlü bir yönetici parolası (en az 12 karakter, harf/rakam/sembol içeren).
-4. **Apply** butonuna tıklayın.
-   - Render önce PostgreSQL veritabanını oluşturur, ardından `pip install -r requirements.txt` ile bağımlılıkları kurar.
-   - Başlangıç komutu (`flask db upgrade && python seed.py && gunicorn "app:create_app()" ...`) tüm 10 veritabanı tablosunu ve başlangıç verilerini (idempotent olarak, tekrar çalışsa da çoğaltmadan) otomatik oluşturur ve uygulamayı başlatır.
-5. Kurulum tamamlandığında backend HTTPS adresinizi not alın (ör. `https://patinokta-backend.onrender.com`).
-
-### Seçenek B: Neon PostgreSQL + Render Manuel Kurulum
-
-Veritabanını **Neon** üzerinde barındırmak isterseniz:
-
-1. [Neon Console](https://console.neon.tech) üzerinden yeni bir PostgreSQL 16 projesi oluşturun ve `postgresql://...sslmode=require` bağlantı adresini kopyalayın.
-2. Render'da **New +** → **Web Service** oluşturun ve `PatiNokta` deposunu bağlayın:
-   - **Root Directory:** `backend`
-   - **Runtime:** `Python 3`
-   - **Build Command:** `pip install -r requirements.txt`
-   - **Start Command:** `flask db upgrade && python seed.py && gunicorn "app:create_app()" --bind 0.0.0.0:$PORT --workers 2 --threads 4 --timeout 120`
-   - **Health Check Path:** `/api/health`
-3. **Environment Variables** sekmesinde aşağıdaki değişkenleri ekleyin:
-
-| Değişken | Örnek / Açıklama |
-| :--- | :--- |
-| `PYTHON_VERSION` | `3.11.9` |
-| `FLASK_APP` | `run.py` |
-| `FLASK_ENV` | `production` |
-| `SECRET_KEY` | En az 32 byte rastgele anahtar (`python -c "import secrets; print(secrets.token_hex(32))"`) |
-| `DATABASE_URL` | Neon veya Render PostgreSQL bağlantı adresi (`postgresql://...`) |
-| `CORS_ORIGINS` | Canlı frontend HTTPS adresi (ör. `https://patinokta.vercel.app`) |
-| `FEEDING_RESET_HOURS` | `12` |
-| `ADMIN_NAME` | `PatiNokta Yönetici` |
-| `ADMIN_EMAIL` | Yönetici e-postası |
-| `ADMIN_PASSWORD` | Güçlü yönetici şifresi |
+> **Kritik Kalıcılık ve Güvenlik Kuralı:**
+> - Production veya Vercel ortamında `DATABASE_URL` ya da `SECRET_KEY` eksikse uygulama geçici SQLite veya rastgele anahtar **kullanmaz**, açık hata vererek durur.
+> - Yüklenen ilan fotoğrafları sunucusuz `/tmp` dizini yerine doğrudan PostgreSQL veritabanında (`uploaded_images`) saklanır ve `/api/uploads/<dosya>` adresinden sunulur.
 
 ---
 
-## 3. İlk Veritabanı Verilerinin (Seed) Yüklenmesi
+## 2. Vercel Ortam Değişkenleri (Zorunlu)
 
-`backend/seed.py` betiği **idempotent** (tekrar çalıştırıldığında mükerrer kayıt oluşturmayan) yapıda yazılmıştır ve `render.yaml` içindeki `startCommand` ile her yayında otomatik olarak çalışır. İsterseniz yerel bilgisayardan canlı `DATABASE_URL` ile manuel de çalıştırabilirsiniz:
+Vercel Dashboard → Projeniz (`patinokta`) → **Settings** → **Environment Variables** bölümüne aşağıdaki değişkenleri ekleyin:
 
-- **Render Shell (ücretli plan)** veya **yerel bilgisayardan canlı `DATABASE_URL` ile**:
+| Değişken Adı | Zorunluluk | Örnek / Açıklama |
+| :--- | :--- | :--- |
+| `DATABASE_URL` | **Zorunlu** | `postgresql://<kullanici>:<sifre>@<sunucu>/<veritabani>?sslmode=require` (`postgres://` girilse bile otomatik `postgresql://` yapılır) |
+| `SECRET_KEY` | **Zorunlu** | En az 32 karakterlik güçlü rastgele anahtar (`python -c "import secrets; print(secrets.token_hex(32))"`) |
+| `ADMIN_EMAIL` | **Zorunlu** | Yönetici hesabı e-postası (ör. `admin@patinokta.org`) |
+| `ADMIN_PASSWORD` | **Zorunlu** | Güçlü yönetici şifresi (uygulama/seed bu hesap yoksa `role="admin"` olarak oluşturur, varsa rolünü korur) |
+| `FLASK_ENV` | Önerilen | `production` |
+| `CORS_ORIGINS` | Önerilen | `https://patinokta.vercel.app` (varsayılan olarak da dahildir) |
+| `FEEDING_RESET_HOURS` | Opsiyonel | `12` (son beslemeden 12 saat sonra noktalar otomatik *Besleme Bekliyor* olur) |
 
-```bash
+---
+
+## 3. Canlı Veritabanı Migration ve Seed Komutları
+
+Şema değişiklikleri **Flask-Migrate** ile yönetilir. Canlı PostgreSQL veritabanına tabloları/güncellemeleri ve yönetici + başlangıç verilerini uygulamak için yerel terminalinizden (PowerShell) şu komutları çalıştırın:
+
+```powershell
 cd backend
-# Windows PowerShell örneği (canlı DB bağlantı adresinizle):
+.\venv\Scripts\Activate.ps1
+
 $env:FLASK_APP="run.py"
+$env:FLASK_ENV="production"
+$env:SECRET_KEY="<en-az-32-karakterlik-canli-secret-key>"
 $env:DATABASE_URL="postgresql://<kullanici>:<sifre>@<sunucu>/<veritabani>?sslmode=require"
-$env:ADMIN_NAME="PatiNokta Yönetici"
 $env:ADMIN_EMAIL="admin@patinokta.org"
 $env:ADMIN_PASSWORD="<guclu-yonetici-sifreniz>"
-python -m flask db upgrade
+
+flask db upgrade
 python seed.py
 ```
 
-### Backend Sağlık ve SSL Doğrulaması
-
-Tarayıcıda veya terminalde canlı API adresinizi açın:
-
-```text
-https://<render-backend-adresiniz>.onrender.com/api/health
-```
-
-Beklenen yanıt (`200 OK`):
-
-```json
-{
-  "database": "connected",
-  "status": "ok"
-}
-```
+- `flask db upgrade`: Tüm migration geçmişini (`uploaded_images`, `token_version`, `owner_id`/`user_id`, `clinic_verified=False` dahil) eksiksiz uygular.
+- `python seed.py`: Yönetici hesabını (`role="admin"`), 81 il konumlarını, belediye veteriner rehberini, yaban hayatı acil hatlarını ve `[Örnek İlan]` olarak işaretlenmiş (`0500 000 00 00` örnek telefonlu) başlangıç kayıtlarını mükerrer kayıt oluşturmadan yükler/günceller.
 
 ---
 
-## 4. Frontend Yayını (Vercel veya Netlify)
+## 4. Alternatif Yayın: Render Blueprint (`render.yaml`)
 
-### Seçenek A: Vercel (Önerilen)
-
-`frontend/vercel.json` dosyası SPA yönlendirmesi ve güvenlik başlıkları için hazır durumdadır.
-
-1. [Vercel Dashboard](https://vercel.com) → **Add New…** → **Project** bölümünden `PatiNokta` GitHub deposunu seçin.
-2. Proje ayarlarını yapın:
-   - **Framework Preset:** `Vite`
-   - **Root Directory:** `frontend`
-   - **Build Command:** `npm run build`
-   - **Output Directory:** `dist`
-3. **Environment Variables** bölümüne ekleyin:
-   - `VITE_API_BASE_URL` = `https://<render-backend-adresiniz>.onrender.com/api` *(sonunda `/` olmadan)*
-4. **Deploy** butonuna tıklayın. Vercel otomatik olarak HTTPS (SSL) sertifikalı canlı bir URL üretir (ör. `https://patinokta.vercel.app`).
-
-### Seçenek B: Netlify
-
-1. [Netlify](https://app.netlify.com) → **Add new site** → **Import an existing project** → `PatiNokta` deposunu seçin.
-2. Yapılandırma:
-   - **Base directory:** `frontend`
-   - **Build command:** `npm run build`
-   - **Publish directory:** `frontend/dist`
-3. **Environment variables** altına `VITE_API_BASE_URL=https://<render-backend-adresiniz>.onrender.com/api` ekleyin ve dağıtımı başlatın.
+Backend'i ayrı bir WSGI servisinde çalıştırmak isterseniz depo kökündeki [`render.yaml`](render.yaml) dosyası `flask db upgrade && python seed.py && gunicorn "app:create_app()"` başlangıç komutuyla PostgreSQL + Gunicorn kurulumunu destekler. Bu senaryoda frontend tarafında `VITE_API_BASE_URL=https://<render-adresiniz>.onrender.com/api` tanımlanır.
 
 ---
 
-## 5. CORS Eşleştirmesi ve Canlı Son Kontrol Listesi
+## 5. Canlı Yayın Sonrası Doğrulama Listesi
 
-Frontend HTTPS adresiniz oluştuktan sonra mutlaka şu son adımları tamamlayın:
-
-1. **Render CORS Güncellemesi:** Render → `patinokta-backend` → **Environment** → `CORS_ORIGINS` değerini canlı frontend adresinizle güncelleyin (ör. `https://patinokta.vercel.app`, sonunda `/` olmadan) ve servisi yeniden başlatın.
-2. **SSL & Sağlık Kontrolü:**
-   - [ ] Frontend `https://...` adresi geçerli SSL kilidi ile açılıyor.
-   - [ ] `https://<backend>/api/health` yanıtı `{"status": "ok", "database": "connected"}` dönüyor.
-   - [ ] Tüm 5 sekme (Besleme Noktaları, Gönüllü Sohbet, Tedavi Anketleri, Belediye Veterinerleri, Bakım & Beslenme Rehberi) konsol hatası olmadan yükleniyor.
-   - [ ] Yeni nokta ekleme, besleme bildirimi, sohbet mesajı ve yönetici girişi canlı PostgreSQL üzerinde kalıcı olarak çalışıyor.
-3. **Dokümantasyon Güncellemesi:**
-   - [ ] Alınan canlı HTTPS (SSL) URL'yi [`README.md`](README.md) içindeki **Canlı Sunucu (Demo) URL** satırına ve **Final Proje Formu**na ekleyin.
+- [ ] `https://patinokta.vercel.app/api/health` adresi `{"database": "connected", "status": "ok"}` döndürüyor.
+- [ ] `ADMIN_EMAIL` ve `ADMIN_PASSWORD` ile yönetici girişi yapılabiliyor ve sayfa yenilendiğinde oturum (7 gün) korunuyor.
+- [ ] Giriş yapmadan görüntüleme çalışıyor; yazma butonlarına tıklandığında giriş penceresi açılıyor.
+- [ ] Fotoğraflı yeni ilan oluşturulduğunda görsel veritabanına kaydediliyor ve `/api/uploads/<dosya>` adresinden kalıcı olarak okunabiliyor.

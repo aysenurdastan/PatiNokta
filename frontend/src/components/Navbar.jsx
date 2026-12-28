@@ -92,6 +92,7 @@ export default function Navbar({
   onLoginClick,
   onRegisterClick,
   onLogoutClick,
+  onAccountClick,
   onAdminClick,
   currentUser = null,
   openPollsCount = 0,
@@ -180,17 +181,13 @@ export default function Navbar({
               <>
                 <button
                   type="button"
-                  onClick={isAdmin ? onAdminClick : undefined}
-                  disabled={!isAdmin}
-                  aria-label={
+                  onClick={onAccountClick}
+                  aria-label={`${currentUser.name} — Hesabım panelini aç`}
+                  title="Hesabım"
+                  className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border px-2 py-1.5 text-left transition-colors sm:gap-2 sm:px-3 ${
                     isAdmin
-                      ? `${currentUser.name} — Yönetici oturumu detayları`
-                      : `${currentUser.name} — Gönüllü hesabı`
-                  }
-                  className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-2 py-1.5 text-left transition-colors sm:gap-2 sm:px-3 ${
-                    isAdmin
-                      ? 'cursor-pointer border-[#FFB703]/70 bg-[#FFB703]/15 text-[#FFB703] hover:bg-[#FFB703]/25'
-                      : 'cursor-default border-teal-300/40 bg-white/10 text-white'
+                      ? 'border-[#FFB703]/70 bg-[#FFB703]/15 text-[#FFB703] hover:bg-[#FFB703]/25'
+                      : 'border-teal-300/40 bg-white/10 text-white hover:bg-white/20'
                   }`}
                 >
                   {isAdmin ? (
@@ -214,7 +211,7 @@ export default function Navbar({
                         : 'bg-[#087E8B] text-white'
                     }`}
                   >
-                    {isAdmin ? 'Yönetici' : 'Gönüllü'}
+                    {isAdmin ? 'Yönetici' : 'Hesabım'}
                   </span>
                 </button>
 
@@ -390,6 +387,18 @@ export default function Navbar({
                       <span>{isAdmin ? 'Yönetici' : 'Gönüllü'}</span>
                     </span>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onAccountClick?.();
+                    }}
+                    className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-teal-300/40 bg-white/10 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-white/20"
+                  >
+                    <User className="h-4 w-4" aria-hidden="true" />
+                    <span>Hesabım &amp; İlanlarım</span>
+                  </button>
 
                   {isAdmin && (
                     <button

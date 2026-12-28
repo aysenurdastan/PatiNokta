@@ -32,10 +32,19 @@ class User(db.Model):
     email = db.Column(db.String(120), unique=True, nullable=False, index=True)
     password_hash = db.Column(db.String(255), nullable=False)
     role = db.Column(db.String(30), nullable=False, default="volunteer")
+    token_version = db.Column(
+        db.Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
     created_at = db.Column(db.DateTime, nullable=False, default=utc_now)
 
     def set_password(self, password: str) -> None:
         self.password_hash = generate_password_hash(password)
+
+    def bump_token_version(self) -> None:
+        self.token_version = int(self.token_version or 0) + 1
 
     def check_password(self, password: str) -> bool:
         return check_password_hash(self.password_hash, password)
@@ -94,7 +103,15 @@ class FeedingPoint(db.Model):
     density = db.Column(db.String(20), nullable=False, default="orta")
     status = db.Column(db.String(20), nullable=False, default="needs_food", index=True)
     last_fed_at = db.Column(db.DateTime, nullable=True, index=True)
+    owner_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     created_at = db.Column(db.DateTime, nullable=False, default=utc_now)
+
+    owner = db.relationship("User", foreign_keys=[owner_id])
 
     feeding_logs = db.relationship(
         "FeedingLog",
@@ -134,6 +151,7 @@ class FeedingPoint(db.Model):
             "animal_type": self.animal_type,
             "density": self.density,
             "status": self.status,
+            "owner_id": self.owner_id,
             "last_fed_at": _iso_utc(self.last_fed_at),
             "created_at": _iso_utc(self.created_at),
         }
@@ -149,6 +167,12 @@ class FeedingLog(db.Model):
         nullable=False,
         index=True,
     )
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     volunteer_name = db.Column(db.String(100), nullable=False)
     food_type = db.Column(db.String(60), nullable=False, default="Kuru Mama")
     note = db.Column(db.Text, nullable=True)
@@ -160,6 +184,7 @@ class FeedingLog(db.Model):
         return {
             "id": self.id,
             "point_id": self.point_id,
+            "user_id": self.user_id,
             "volunteer_name": self.volunteer_name,
             "food_type": self.food_type,
             "note": self.note,
@@ -177,6 +202,12 @@ class VolunteerNote(db.Model):
         nullable=False,
         index=True,
     )
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     author_name = db.Column(db.String(100), nullable=False)
     message = db.Column(db.Text, nullable=False)
     is_urgent = db.Column(db.Boolean, nullable=False, default=False, index=True)
@@ -188,6 +219,7 @@ class VolunteerNote(db.Model):
         return {
             "id": self.id,
             "point_id": self.point_id,
+            "user_id": self.user_id,
             "author_name": self.author_name,
             "message": self.message,
             "is_urgent": self.is_urgent,
@@ -202,6 +234,12 @@ class ChatMessage(db.Model):
     )
 
     id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     room_city = db.Column(db.String(60), nullable=False, default="Genel", index=True)
     sender_name = db.Column(db.String(100), nullable=False)
     message = db.Column(db.Text, nullable=False)
@@ -210,6 +248,7 @@ class ChatMessage(db.Model):
     def to_dict(self) -> dict:
         return {
             "id": self.id,
+            "user_id": self.user_id,
             "room_city": self.room_city,
             "sender_name": self.sender_name,
             "message": self.message,
@@ -224,6 +263,12 @@ class TreatmentPoll(db.Model):
     )
 
     id = db.Column(db.Integer, primary_key=True)
+    owner_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     title = db.Column(db.String(180), nullable=False)
     city = db.Column(db.String(60), nullable=False, index=True)
     district = db.Column(db.String(80), nullable=False, index=True)
@@ -245,8 +290,15 @@ class TreatmentPoll(db.Model):
     clinic_verified = db.Column(
         db.Boolean,
         nullable=False,
-        default=True,
-        server_default=sa.true(),
+        default=False,
+        server_default=sa.false(),
+    )
+    is_sample = db.Column(
+        db.Boolean,
+        nullable=False,
+        default=False,
+        server_default=sa.false(),
+        index=True,
     )
     animal_info = db.Column(db.Text, nullable=False)
     estimated_cost = db.Column(db.Numeric(10, 2), nullable=False, default=0)
@@ -266,26 +318,28 @@ class TreatmentPoll(db.Model):
         order_by="PollVote.created_at.desc()",
     )
 
-    def to_dict(self) -> dict:
+    def to_dict(self, *, include_contact_phones: bool = False) -> dict:
         return {
             "id": self.id,
+            "owner_id": self.owner_id,
             "title": self.title,
             "city": self.city,
             "district": self.district,
             "animal_type": self.animal_type or "kedi",
             "image_url": self.image_url,
             "is_wildlife": bool(self.is_wildlife),
-            "clinic_verified": (
-                True if self.clinic_verified is None else bool(self.clinic_verified)
-            ),
+            "clinic_verified": bool(self.clinic_verified),
+            "is_sample": bool(self.is_sample),
             "animal_info": self.animal_info,
             "estimated_cost": _to_float(self.estimated_cost),
             "pledged_amount": _to_float(self.pledged_amount),
             "status": self.status,
             "contact_name": self.contact_name,
-            "contact_phone": self.contact_phone,
+            "contact_phone": self.contact_phone if include_contact_phones else None,
             "clinic_name": self.clinic_name,
-            "clinic_phone": self.clinic_phone,
+            "clinic_phone": self.clinic_phone if include_contact_phones else None,
+            "has_contact_phone": bool(self.contact_phone),
+            "has_clinic_phone": bool(self.clinic_phone),
             "location_detail": self.location_detail,
             "created_at": _iso_utc(self.created_at),
         }
@@ -301,6 +355,12 @@ class PollVote(db.Model):
         nullable=False,
         index=True,
     )
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     volunteer_name = db.Column(db.String(100), nullable=False)
     support_type = db.Column(db.String(40), nullable=False)
     pledge_amount = db.Column(db.Numeric(10, 2), nullable=False, default=0)
@@ -310,15 +370,17 @@ class PollVote(db.Model):
 
     poll = db.relationship("TreatmentPoll", back_populates="votes")
 
-    def to_dict(self) -> dict:
+    def to_dict(self, *, include_contact_info: bool = False) -> dict:
         return {
             "id": self.id,
             "poll_id": self.poll_id,
+            "user_id": self.user_id,
             "volunteer_name": self.volunteer_name,
             "support_type": self.support_type,
             "pledge_amount": _to_float(self.pledge_amount),
             "note": self.note,
-            "contact_info": self.contact_info,
+            "contact_info": self.contact_info if include_contact_info else None,
+            "has_contact_info": bool(self.contact_info),
             "created_at": _iso_utc(self.created_at),
         }
 
@@ -377,3 +439,21 @@ class WildlifeEmergency(db.Model):
             "category": self.category,
             "is_direct_line": bool(self.is_direct_line),
         }
+
+
+class UploadedImage(db.Model):
+    __tablename__ = "uploaded_images"
+
+    id = db.Column(db.Integer, primary_key=True)
+    filename = db.Column(db.String(80), unique=True, nullable=False, index=True)
+    content_type = db.Column(db.String(40), nullable=False)
+    data = db.Column(db.LargeBinary, nullable=False)
+    size_bytes = db.Column(db.Integer, nullable=False)
+    uploader_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    created_at = db.Column(db.DateTime, nullable=False, default=utc_now, index=True)
+

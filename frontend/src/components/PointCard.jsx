@@ -20,10 +20,18 @@ export default function PointCard({
   point,
   onSelectPoint,
   onQuickFeedClick,
+  currentUser = null,
   isAdmin = false,
   onDeletePoint,
 }) {
   const isFed = point.status === 'fed';
+  const canDelete =
+    Boolean(isAdmin) ||
+    Boolean(
+      currentUser?.id &&
+        point.owner_id &&
+        Number(point.owner_id) === Number(currentUser.id),
+    );
   const animalMeta = getAnimalMeta(point.animal_type);
   const densityMeta = getDensityMeta(point.density);
   const urgentCount = point.urgent_note_count ?? 0;
@@ -154,12 +162,12 @@ export default function PointCard({
           <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
         </button>
 
-        {isAdmin && onDeletePoint && (
+        {canDelete && onDeletePoint && (
           <button
             type="button"
             onClick={() => onDeletePoint(point)}
             aria-label={`${point.title} besleme noktasını sil`}
-            title="Yönetici: Noktayı sil"
+            title={isAdmin ? 'Yönetici: Noktayı sil' : 'Noktayı sil'}
             className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-red-200 bg-[#FEF2F2] text-[#DC2626] transition-colors hover:bg-red-100"
           >
             <Trash2 className="h-4 w-4" aria-hidden="true" />

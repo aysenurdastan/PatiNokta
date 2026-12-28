@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, g, jsonify, request
 
 from app import db, limiter
 from app.data.turkiye_locations import find_canonical_city, turkish_lower
-from app.errors import NotFoundError
+from app.errors import ForbiddenError, NotFoundError
 from app.models import ChatMessage
-from app.routes.auth import require_admin
+from app.routes.auth import require_auth
 from app.validators import (
     ValidationError,
     parse_optional_int,
@@ -100,18 +100,12 @@ def list_chat_messages():
 
 @chat_bp.post("/messages")
 @limiter.limit("10 per minute")
+@require_auth
 def create_chat_message():
+    current_user = g.current_user
     data = require_json_body(request)
 
     room_city = _normalize_room_city(data.get("room_city"))
-    sender_name = validate_text(
-        data.get("sender_name"),
-        "Gönderen adı",
-        field="sender_name",
-        required=True,
-        min_length=2,
-        max_length=100,
-    )
     message_text = validate_text(
         data.get("message"),
         "Sohbet mesajı",
@@ -121,11 +115,12 @@ def create_chat_message():
         max_length=MAX_CHAT_MESSAGE_LENGTH,
         allow_multiline=True,
     )
-    assert sender_name is not None and message_text is not None
+    assert message_text is not None
 
     chat_message = ChatMessage(
+        user_id=current_user.id,
         room_city=room_city,
-        sender_name=sender_name,
+        sender_name=current_user.name,
         message=message_text,
     )
     db.session.add(chat_message)
@@ -144,11 +139,21 @@ def create_chat_message():
 
 @chat_bp.delete("/messages/<int:message_id>")
 @limiter.limit("30 per minute")
-@require_admin
+@require_auth
 def delete_chat_message(message_id: int):
+    current_user = g.current_user
     chat_message = db.session.get(ChatMessage, message_id)
     if chat_message is None:
         raise NotFoundError("Silinecek sohbet mesajı bulunamadı.")
+
+    is_admin = current_user.role == "admin"
+    is_owner = (
+        chat_message.user_id is not None and chat_message.user_id == current_user.id
+    )
+    if not (is_admin or is_owner):
+        raise ForbiddenError(
+            "Bu mesajı yalnızca gönderen gönüllü veya yönetici silebilir."
+        )
 
     db.session.delete(chat_message)
     db.session.commit()

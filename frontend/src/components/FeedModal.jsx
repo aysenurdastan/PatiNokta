@@ -29,12 +29,13 @@ export default function FeedModal({
   isOpen,
   onClose,
   point,
+  currentUser = null,
   defaultVolunteerName = '',
   onSuccess,
 }) {
   const formId = useId();
+  const activeName = currentUser?.name || defaultVolunteerName || 'Gönüllü';
 
-  const [volunteerName, setVolunteerName] = useState('');
   const [foodType, setFoodType] = useState('Kuru Mama');
   const [note, setNote] = useState('');
   const [errors, setErrors] = useState({});
@@ -43,30 +44,18 @@ export default function FeedModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    setVolunteerName(defaultVolunteerName || '');
     setFoodType('Kuru Mama');
     setNote('');
     setErrors({});
     setSubmitError('');
     setIsSubmitting(false);
-  }, [isOpen, point?.id, defaultVolunteerName]);
+  }, [isOpen, point?.id]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (isSubmitting || !point) return;
 
     const nextErrors = {};
-    const trimmedName = volunteerName.trim();
-    const cleanName = stripHtmlTags(trimmedName);
-
-    if (trimmedName) {
-      if (cleanName.length < 2) {
-        nextErrors.volunteer_name =
-          'Gönüllü adı en az 2 karakter olmalıdır veya boş bırakabilirsiniz.';
-      } else if (cleanName.length > MAX_VOLUNTEER_LENGTH) {
-        nextErrors.volunteer_name = `Gönüllü adı en fazla ${MAX_VOLUNTEER_LENGTH} karakter olabilir.`;
-      }
-    }
 
     const trimmedNote = note.trim();
     if (trimmedNote && stripHtmlTags(trimmedNote).length > MAX_NOTE_LENGTH) {
@@ -83,7 +72,6 @@ export default function FeedModal({
     setSubmitError('');
 
     const payload = {
-      volunteer_name: trimmedName || DEFAULT_VOLUNTEER_NAME,
       food_type: foodType,
     };
     if (trimmedNote) {
@@ -171,54 +159,10 @@ export default function FeedModal({
             </div>
           )}
 
-          {/* Gönüllü Adı */}
-          <div>
-            <label
-              htmlFor="feed-volunteer-name"
-              className="mb-1.5 block text-sm font-semibold text-slate-800"
-            >
-              Gönüllü Adı{' '}
-              <span className="text-xs font-normal text-slate-500">(İsteğe bağlı)</span>
-            </label>
-            <input
-              id="feed-volunteer-name"
-              data-autofocus="true"
-              type="text"
-              value={volunteerName}
-              maxLength={MAX_VOLUNTEER_LENGTH}
-              disabled={isSubmitting}
-              aria-invalid={Boolean(errors.volunteer_name)}
-              aria-describedby={
-                errors.volunteer_name
-                  ? 'feed-volunteer-name-err'
-                  : 'feed-volunteer-name-help'
-              }
-              onChange={(event) => {
-                setVolunteerName(event.target.value);
-                if (errors.volunteer_name) {
-                  setErrors((prev) => ({ ...prev, volunteer_name: '' }));
-                }
-                if (submitError) setSubmitError('');
-              }}
-              placeholder="Örn. Zeynep Kaya"
-              className={`min-h-[44px] w-full rounded-xl border bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:outline-none disabled:bg-slate-100 ${
-                errors.volunteer_name
-                  ? 'border-[#DC2626] focus:border-[#DC2626]'
-                  : 'border-slate-200 focus:border-[#15803D]'
-              }`}
-            />
-            {errors.volunteer_name ? (
-              <p
-                id="feed-volunteer-name-err"
-                className="mt-1 text-xs font-medium text-[#DC2626]"
-              >
-                {errors.volunteer_name}
-              </p>
-            ) : (
-              <p id="feed-volunteer-name-help" className="mt-1 text-xs text-slate-500">
-                Boş bırakırsanız <strong className="font-semibold text-slate-700">Anonim Gönüllü</strong> olarak kaydedilir.
-              </p>
-            )}
+          {/* Oturumdan Alınan Gönüllü Bilgisi */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700">
+            Besleme kaydı oturumdaki hesabınız adına oluşturulacaktır:{' '}
+            <strong className="font-bold text-slate-900">{activeName}</strong>
           </div>
 
           {/* Bırakılan İçerik */}

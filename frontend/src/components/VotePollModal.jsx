@@ -85,11 +85,12 @@ export default function VotePollModal({
   isOpen,
   onClose,
   poll,
+  currentUser = null,
   defaultVolunteerName = '',
   onSuccess,
 }) {
   const formId = useId();
-  const [volunteerName, setVolunteerName] = useState('');
+  const activeName = currentUser?.name || defaultVolunteerName || 'Gönüllü';
   const [supportType, setSupportType] = useState('maddi_destek');
   const [pledgeAmount, setPledgeAmount] = useState('');
   const [contactInfo, setContactInfo] = useState('');
@@ -100,7 +101,6 @@ export default function VotePollModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    setVolunteerName(defaultVolunteerName || readStoredNickname());
     setSupportType(poll && poll.estimated_cost > 0 ? 'maddi_destek' : 'veteriner_ulasim');
     setPledgeAmount('');
     setContactInfo('');
@@ -108,7 +108,7 @@ export default function VotePollModal({
     setErrors({});
     setSubmitError('');
     setIsSubmitting(false);
-  }, [isOpen, poll?.id, defaultVolunteerName]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isOpen, poll?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const clearFieldError = (field) => {
     if (errors[field]) {
@@ -126,17 +126,10 @@ export default function VotePollModal({
     if (isSubmitting || !poll) return;
 
     const nextErrors = {};
-    const cleanName = stripHtmlTags(volunteerName);
     const cleanNote = stripHtmlTags(note);
     const cleanContactInfo = stripHtmlTags(contactInfo);
     const rawAmount = String(pledgeAmount).trim();
     const parsedAmount = parseAmount(rawAmount);
-
-    if (cleanName.length < MIN_NAME_LENGTH) {
-      nextErrors.volunteer_name = `Gönüllü adı en az ${MIN_NAME_LENGTH} karakter olmalıdır.`;
-    } else if (cleanName.length > MAX_NAME_LENGTH) {
-      nextErrors.volunteer_name = `Gönüllü adı en fazla ${MAX_NAME_LENGTH} karakter olabilir.`;
-    }
 
     if (rawAmount !== '') {
       if (Number.isNaN(parsedAmount) || parsedAmount < 0 || parsedAmount > MAX_AMOUNT) {
@@ -172,7 +165,6 @@ export default function VotePollModal({
     setSubmitError('');
 
     const payload = {
-      volunteer_name: cleanName,
       support_type: supportType,
       pledge_amount: rawAmount ? parsedAmount : 0,
     };
@@ -185,7 +177,6 @@ export default function VotePollModal({
 
     try {
       const response = await votePoll(poll.id, payload);
-      writeStoredNickname(cleanName);
       onSuccess?.(response);
       onClose?.();
     } catch (error) {
@@ -342,43 +333,10 @@ export default function VotePollModal({
           </div>
         </div>
 
-        {/* Gönüllü Adı */}
-        <div>
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <label
-              htmlFor={`${formId}-name`}
-              className="text-sm font-semibold text-slate-800"
-            >
-              Adınız / Takma Adınız <span className="text-[#DC2626]">*</span>
-            </label>
-            <span className="text-xs text-slate-400">
-              {volunteerName.length}/{MAX_NAME_LENGTH}
-            </span>
-          </div>
-          <input
-            id={`${formId}-name`}
-            type="text"
-            data-autofocus="true"
-            maxLength={MAX_NAME_LENGTH}
-            value={volunteerName}
-            onChange={(event) => {
-              setVolunteerName(event.target.value);
-              clearFieldError('volunteer_name');
-            }}
-            placeholder="Örn: Ayşe K. veya Pati Dostu"
-            aria-invalid={Boolean(errors.volunteer_name)}
-            aria-describedby={errors.volunteer_name ? `${formId}-name-err` : undefined}
-            className={`min-h-[44px] w-full rounded-xl border px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:bg-white focus:outline-none ${
-              errors.volunteer_name
-                ? 'border-red-300 bg-[#FEF2F2]/40 focus:border-[#DC2626]'
-                : 'border-slate-200 bg-white focus:border-[#15803D]'
-            }`}
-          />
-          {errors.volunteer_name && (
-            <p id={`${formId}-name-err`} className="mt-1 text-xs font-medium text-[#DC2626]">
-              {errors.volunteer_name}
-            </p>
-          )}
+        {/* Oturumdan Alınan Gönüllü Adı */}
+        <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700">
+          Destek kaydınız oturumdaki hesabınız adına oluşturulacaktır:{' '}
+          <strong className="font-bold text-slate-900">{activeName}</strong>
         </div>
 
         {/* Taahhüt Tutarı */}
@@ -464,6 +422,9 @@ export default function VotePollModal({
               {contactInfo.length}/{MAX_CONTACT_INFO_LENGTH}
             </span>
           </div>
+          <p className="mb-1.5 text-[11px] text-slate-500">
+            İletişim bilginiz gizli tutulur; yalnızca ilan sahibi ve yönetici tarafından görülür.
+          </p>
           <div className="relative">
             <Phone
               className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"

@@ -1,4 +1,4 @@
-"""Kullanıcı kayıt, giriş, çıkış (imzalı Bearer token) ve genel istatistik uçları."""
+"""Kullanıcı kayıt, giriş, çıkış, hesap yönetimi (imzalı Bearer token + oturum) ve genel istatistik uçları."""
 
 from __future__ import annotations
 
@@ -35,6 +35,7 @@ auth_bp = Blueprint("auth", __name__, url_prefix="/api")
 
 _TOKEN_SALT = "patinokta-admin-auth-v1"
 _DUMMY_PASSWORD_HASH = generate_password_hash("PatiNoktaTimingGuard123!")
+_SEVEN_DAYS_SECONDS = 7 * 24 * 60 * 60
 
 
 def _get_serializer() -> URLSafeTimedSerializer:
@@ -48,21 +49,29 @@ def _get_token_max_age() -> int:
     return int(
         current_app.config.get(
             "AUTH_TOKEN_MAX_AGE",
-            current_app.config.get("ADMIN_TOKEN_MAX_AGE", 86400),
+            current_app.config.get("ADMIN_TOKEN_MAX_AGE", _SEVEN_DAYS_SECONDS),
         )
     )
 
 
 def generate_auth_token(user: User) -> str:
-    """Kullanıcı için sunucu tarafında imzalanmış zaman damgalı token üretir."""
+    """Kullanıcı için sunucu tarafında imzalanmış, token_version içeren zaman damgalı token üretir."""
     serializer = _get_serializer()
     return serializer.dumps(
         {
             "sub": user.id,
             "email": user.email,
             "role": user.role,
+            "ver": int(user.token_version or 0),
         }
     )
+
+
+def _bind_user_session(user: User) -> None:
+    """İmzalı oturum çerezini 7 gün kalıcı olacak biçimde günceller."""
+    session.permanent = True
+    session["user_id"] = user.id
+    session["token_ver"] = int(user.token_version or 0)
 
 
 def verify_auth_token(token: str) -> dict:
@@ -86,24 +95,66 @@ generate_admin_token = generate_auth_token
 verify_admin_token = verify_auth_token
 
 
+def get_optional_authenticated_user() -> User | None:
+    """İstekte geçerli Bearer token veya oturum varsa kullanıcıyı, yoksa None döndürür."""
+    auth_header = request.headers.get("Authorization", "").strip()
+    if auth_header.startswith("Bearer "):
+        token = auth_header[7:].strip()
+        if not token:
+            return None
+        try:
+            payload = verify_auth_token(token)
+        except AuthError:
+            return None
+        user = db.session.get(User, payload["sub"])
+        if user is None:
+            return None
+        if int(payload.get("ver", 0)) != int(user.token_version or 0):
+            return None
+        return user
+
+    sess_uid = session.get("user_id")
+    if sess_uid is not None:
+        user = db.session.get(User, sess_uid)
+        if user is not None and int(session.get("token_ver", 0)) == int(
+            user.token_version or 0
+        ):
+            return user
+    return None
+
+
 def _extract_authenticated_user(*, missing_message: str) -> User:
     auth_header = request.headers.get("Authorization", "").strip()
-    if not auth_header.startswith("Bearer "):
-        raise AuthError(missing_message)
+    if auth_header.startswith("Bearer "):
+        token = auth_header[7:].strip()
+        if not token:
+            raise AuthError(missing_message)
 
-    token = auth_header[7:].strip()
-    if not token:
-        raise AuthError(missing_message)
+        payload = verify_auth_token(token)
+        user = db.session.get(User, payload["sub"])
+        if user is None:
+            raise AuthError("Oturum geçersiz. Lütfen yeniden giriş yapın.")
+        if int(payload.get("ver", 0)) != int(user.token_version or 0):
+            raise AuthError(
+                "Şifreniz güncellendiği için oturumunuz sonlandı. Lütfen yeniden giriş yapın."
+            )
+        return user
 
-    payload = verify_auth_token(token)
-    user = db.session.get(User, payload["sub"])
-    if user is None:
-        raise AuthError("Oturum geçersiz. Lütfen yeniden giriş yapın.")
-    return user
+    sess_uid = session.get("user_id")
+    if sess_uid is not None:
+        user = db.session.get(User, sess_uid)
+        if user is None or int(session.get("token_ver", 0)) != int(
+            user.token_version or 0
+        ):
+            session.clear()
+            raise AuthError("Oturum geçersiz. Lütfen yeniden giriş yapın.")
+        return user
+
+    raise AuthError(missing_message)
 
 
 def require_auth(view_func: Callable) -> Callable:
-    """Giriş yapmış herhangi bir kullanıcıyı (volunteer/admin) Bearer token ile doğrular."""
+    """Giriş yapmış herhangi bir kullanıcıyı (volunteer/admin) doğrular."""
 
     @wraps(view_func)
     def wrapped(*args, **kwargs):
@@ -119,7 +170,7 @@ def require_auth(view_func: Callable) -> Callable:
 
 
 def require_admin(view_func: Callable) -> Callable:
-    """Yönetici yetkisi gerektiren uçları Bearer imzalı token ile korur."""
+    """Yönetici yetkisi gerektiren uçları imzalı token ile korur."""
 
     @wraps(view_func)
     def wrapped(*args, **kwargs):
@@ -185,6 +236,7 @@ def register_user():
             "Bu e-posta adresi ile kayıtlı bir hesap zaten mevcut."
         ) from exc
 
+    _bind_user_session(user)
     token = generate_auth_token(user)
     expires_in = _get_token_max_age()
     return (
@@ -216,13 +268,13 @@ def login_user():
 
     user = User.query.filter_by(email=email).first()
     if user is None:
-        # E-posta varlığını zamanlama farkıyla belli etmemek için sabit maliyetli kontrol
         check_password_hash(_DUMMY_PASSWORD_HASH, password)
         raise AuthError("E-posta veya şifre hatalı.")
 
     if not user.check_password(password):
         raise AuthError("E-posta veya şifre hatalı.")
 
+    _bind_user_session(user)
     token = generate_auth_token(user)
     expires_in = _get_token_max_age()
     welcome_message = (
@@ -255,6 +307,148 @@ def logout_user():
 @require_auth
 def get_current_user():
     return jsonify({"user": g.current_user.to_dict()}), 200
+
+
+@auth_bp.patch("/auth/profile")
+@limiter.limit("15 per minute")
+@require_auth
+def update_profile():
+    user: User = g.current_user
+    data = require_json_body(request)
+
+    raw_name = data.get("name")
+    raw_email = data.get("email")
+
+    if raw_name is None and raw_email is None:
+        raise ValidationError("Güncellenecek ad veya e-posta bilgisi gönderilmedi.")
+
+    new_name = (
+        validate_text(
+            raw_name,
+            "Ad Soyad",
+            field="name",
+            required=True,
+            min_length=2,
+            max_length=80,
+        )
+        if raw_name is not None
+        else user.name
+    )
+    new_email = (
+        validate_email(raw_email, field="email")
+        if raw_email is not None
+        else user.email
+    )
+    assert new_name is not None
+
+    email_changed = new_email != user.email
+    if email_changed:
+        current_password = validate_password(
+            data.get("current_password"),
+            field="current_password",
+            enforce_strength=False,
+            min_length=1,
+            max_length=128,
+        )
+        if not user.check_password(current_password):
+            raise AuthError("Mevcut şifreniz hatalı.")
+
+        conflict = User.query.filter(
+            User.email == new_email,
+            User.id != user.id,
+        ).first()
+        if conflict is not None:
+            raise ConflictError("Bu e-posta adresi başka bir hesap tarafından kullanılıyor.")
+
+    user.name = new_name
+    user.email = new_email
+    try:
+        db.session.commit()
+    except IntegrityError as exc:
+        db.session.rollback()
+        raise ConflictError(
+            "Bu e-posta adresi başka bir hesap tarafından kullanılıyor."
+        ) from exc
+
+    _bind_user_session(user)
+    token = generate_auth_token(user)
+    return (
+        jsonify(
+            {
+                "message": "Hesap bilgileriniz başarıyla güncellendi.",
+                "token": token,
+                "token_type": "Bearer",
+                "expires_in": _get_token_max_age(),
+                "user": user.to_dict(),
+            }
+        ),
+        200,
+    )
+
+
+@auth_bp.post("/auth/change-password")
+@limiter.limit("10 per minute")
+@require_auth
+def change_password():
+    user: User = g.current_user
+    data = require_json_body(request)
+
+    current_password = validate_password(
+        data.get("current_password"),
+        field="current_password",
+        enforce_strength=False,
+        min_length=1,
+        max_length=128,
+    )
+    if not user.check_password(current_password):
+        raise AuthError("Mevcut şifreniz hatalı.")
+
+    new_password = validate_password(
+        data.get("new_password"),
+        field="new_password",
+        enforce_strength=True,
+        min_length=8,
+        max_length=128,
+    )
+    new_password_confirm = data.get("new_password_confirm")
+    if (
+        new_password_confirm is None
+        or not isinstance(new_password_confirm, str)
+        or not new_password_confirm
+    ):
+        raise ValidationError(
+            "Yeni şifre tekrarı alanı zorunludur.",
+            field="new_password_confirm",
+        )
+    if new_password != new_password_confirm:
+        raise ValidationError(
+            "Yeni şifreler birbiriyle eşleşmiyor.",
+            field="new_password_confirm",
+        )
+    if user.check_password(new_password):
+        raise ValidationError(
+            "Yeni şifreniz mevcut şifrenizden farklı olmalıdır.",
+            field="new_password",
+        )
+
+    user.set_password(new_password)
+    user.bump_token_version()
+    db.session.commit()
+
+    _bind_user_session(user)
+    new_token = generate_auth_token(user)
+    return (
+        jsonify(
+            {
+                "message": "Şifreniz başarıyla değiştirildi. Eski oturum anahtarları geçersiz kılındı.",
+                "token": new_token,
+                "token_type": "Bearer",
+                "expires_in": _get_token_max_age(),
+                "user": user.to_dict(),
+            }
+        ),
+        200,
+    )
 
 
 @auth_bp.get("/stats")

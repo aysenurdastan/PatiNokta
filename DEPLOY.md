@@ -1,6 +1,8 @@
 # 🚀 PatiNokta Canlı Yayın (Deployment) ve HTTPS/SSL Rehberi
 
-Bu rehber, **PatiNokta** platformunu ücretsiz bulut servisleri üzerinde **PostgreSQL + Flask/Gunicorn (Backend) + React/Vite (Frontend)** mimarisiyle ve **otomatik HTTPS (SSL)** sertifikasıyla canlıya almak için gereken tüm adımları içerir.
+> **Aktif Canlı Sunucu (HTTPS/SSL):** https://patinokta.vercel.app (Tam Yığın **Vercel Services** — `/api/*` Flask Backend + `/` React/Vite SPA)
+
+Bu rehber, **PatiNokta** platformunu ücretsiz bulut servisleri üzerinde **PostgreSQL + Flask/Gunicorn (Backend) + React/Vite (Frontend)** veya tek projede **Vercel Services** mimarisiyle ve **otomatik HTTPS (SSL)** sertifikasıyla canlıya almak için gereken tüm adımları içerir.
 
 ---
 

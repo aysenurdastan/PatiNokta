@@ -11,7 +11,7 @@
 | **Projenin Adı** | **PatiNokta** – Sokak Hayvanları Besleme Noktası ve Gönüllü Koordinasyon Platformu |
 | **Projenin Konusu ve Amacı** | İl/ilçe/mahalle bazlı besleme noktalarının anlık takibini, gönüllü sohbet koordinasyonunu, yaralı hayvan tedavi destek anketlerini, belediye veteriner iletişim erişimini ve bilinçli besleme/yavru bakım rehberliğini tek web platformunda birleştirmek. |
 | **Kullanılan Temel Teknolojiler** | Python 3.11, Flask 3.1, PostgreSQL 16, SQLAlchemy, Flask-Migrate, Flask-Limiter, React 18, Vite 6, Tailwind CSS 3 |
-| **Canlı Sunucu (Demo) URL** | *(Aşama F tamamlandığında eklenecektir)* |
+| **Canlı Sunucu (Demo) URL** | https://patinokta.vercel.app |
 | **GitHub Kaynak Kod Linki** | https://github.com/aysenurdastan/PatiNokta |
 | **Öğrencinin Adı Soyadı** | Ayşenur Daştan |
 | **Program** | Yapay Zekâ Operatörlüğü |

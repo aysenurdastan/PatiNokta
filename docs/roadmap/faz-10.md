@@ -16,7 +16,7 @@ Tüm modüllerde uç durum testlerini yapmak, production build hatalarını sıf
   - [x] Backend için `Procfile`, `render.yaml` (`gunicorn "app:create_app()"`) ve güncel `backend/migrations/` klasörünü doğrula.
 - [x] **Canlı Sunucu ve SSL Yayını (Aşama F):**
   - [x] Adım adım `DEPLOY.md` rehberini oluştur (Render/Neon PostgreSQL + Render Backend + Vercel/Netlify Frontend).
-  - [ ] Canlı HTTPS (SSL) URL alındıktan sonra `README.md` ve Final Proje Formuna ekle. *(Render + Vercel canlı yayını sonrası HTTPS URL elde edildiğinde doldurulacaktır; `README.md` ve `DEPLOY.md` hazırlandı.)*
+  - [x] Canlı HTTPS (SSL) URL alındıktan sonra `README.md` ve Final Proje Formuna ekle: https://patinokta.vercel.app
 
 ## Tamamlanma Kriteri
 - Tüm testler geçmiş, `npm run build` sıfır hatayla tamamlanmış ve canlı yayın dosyaları hazır durumda.

@@ -41,15 +41,16 @@ Antigravity IDE `.agent/rules/` klasöründeki 4 kural dosyası tüm fazlarda ot
 
 ## 3. Veritabanı Şeması Özeti
 
-- `users`: Yönetici hesapları (`id`, `name`, `email`, `password_hash`, `role`, `created_at`)
+- `users`: Yönetici ve gönüllü hesapları (`id`, `name`, `email`, `password_hash`, `role`, `created_at`)
 - `locations`: İl / İlçe / Mahalle hiyerarşisi (`id`, `city`, `district`, `neighborhood`, `is_custom`)
 - `feeding_points`: Besleme noktaları (`id`, `title`, `city`, `district`, `neighborhood`, `address_note`, `animal_type`, `density`, `status`, `last_fed_at`, `created_at`)
 - `feeding_logs`: Besleme geçmişi (`id`, `point_id`, `volunteer_name`, `food_type`, `note`, `fed_at`)
 - `volunteer_notes`: Nokta bazlı acil/normal notlar (`id`, `point_id`, `author_name`, `message`, `is_urgent`, `created_at`)
 - `chat_messages`: Gönüllü sohbet odası mesajları (`id`, `room_city`, `sender_name`, `message`, `created_at`)
-- `treatment_polls`: Yaralı hayvan tedavi destek anketleri (`id`, `title`, `city`, `district`, `animal_info`, `estimated_cost`, `pledged_amount`, `status`, `created_at`)
-- `poll_votes`: Anket katılım/destek kayıtları (`id`, `poll_id`, `volunteer_name`, `support_type`, `pledge_amount`, `note`, `created_at`)
+- `treatment_polls`: Yaralı hayvan tedavi destek ilanları (`id`, `title`, `city`, `district`, `animal_type`, `image_url`, `is_wildlife`, `clinic_verified`, `animal_info`, `estimated_cost`, `pledged_amount`, `status`, `contact_name`, `contact_phone`, `clinic_name`, `clinic_phone`, `location_detail`, `created_at`)
+- `poll_votes`: Anket katılım/destek kayıtları (`id`, `poll_id`, `volunteer_name`, `support_type`, `pledge_amount`, `note`, `contact_info`, `created_at`)
 - `vet_contacts`: Belediye veteriner iletişim rehberi (`id`, `city`, `district`, `institution_name`, `phone`, `emergency_line`, `working_hours`, `address`)
+- `wildlife_emergencies`: Doğrudan yaban hayatı ve kuş acil ihbar hatları (`id`, `organization_name`, `phone_number`, `description`, `category`, `is_direct_line`)
 
 ---
 

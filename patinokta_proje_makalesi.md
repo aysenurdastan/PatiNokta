@@ -26,8 +26,8 @@ PatiNokta; güvenlik, performans, kullanıcı deneyimi (UX) ve modern ön yüz t
 
 * **Ön Yüz (Frontend):** React 18, Vite 6 ve Tailwind CSS 3 kullanılarak mobil öncelikli, yüksek kontrastlı, renk körü dostu (*ikon + metin destekli*) ve 5 ana sekmeli (*Besleme Noktaları, Gönüllü Sohbet, Tedavi Anketleri, Belediye Veterinerleri, Bakım & Beslenme Rehberi*) bir arayüz geliştirilmiştir.
 * **Arka Yüz (Backend):** Python 3.11 ve Flask 3.1 ile modüler RESTful API uçları oluşturulmuştur. Son beslemenin üzerinden 12 saat geçen noktalar otomatik olarak *"Besleme Bekliyor"* durumuna geçer; sohbet ekranı ise hafif periyodik sorgulama (`after_id`) ve hız sınırlama (`Flask-Limiter`) ile çalışır.
-* **Veritabanı Katmanı:** PostgreSQL 16 (yerel geliştirme için SQLite uyumlu) ve SQLAlchemy ORM (`Flask-Migrate`) üzerinde 9 ilişkisel tablo (`users`, `locations`, `feeding_points`, `feeding_logs`, `volunteer_notes`, `chat_messages`, `treatment_polls`, `poll_votes`, `vet_contacts`) yapılandırılmıştır.
-* **Güvenlik ve Canlı Yayın:** `.env` gizli anahtar yönetimi, SQL enjeksiyonu ve XSS koruması, şifre hashleme, üretim derlemesi (`vite build` + `gunicorn`) ve HTTPS (SSL) sertifikası ile güvenli canlı erişim sağlanır.
+* **Veritabanı Katmanı:** PostgreSQL 16 (yerel geliştirme için SQLite uyumlu) ve SQLAlchemy ORM (`Flask-Migrate`) üzerinde 10 ilişkisel tablo (`users`, `locations`, `feeding_points`, `feeding_logs`, `volunteer_notes`, `chat_messages`, `treatment_polls`, `poll_votes`, `vet_contacts`, `wildlife_emergencies`) yapılandırılmıştır.
+* **Güvenlik ve Canlı Yayın:** `.env` gizli anahtar yönetimi, SQL enjeksiyonu ve XSS koruması, şifre hashleme, üretim derlemesi (`vite build` + `gunicorn` / Vercel Services) ve HTTPS (SSL) sertifikası ile https://patinokta.vercel.app adresinde güvenli canlı erişim sağlanır.
 
 ## 4. Hedef Kitle
 

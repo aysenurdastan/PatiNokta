@@ -14,9 +14,8 @@
 | **Canlı Sunucu (Demo) URL** | https://patinokta.vercel.app |
 | **GitHub Kaynak Kod Linki** | https://github.com/aysenurdastan/PatiNokta |
 | **Öğrencinin Adı Soyadı** | Ayşenur Daştan |
-| **Öğrenci Numarası** | `[Öğrenci Numaranızı Giriniz]` |
 | **Program** | Yapay Zekâ Operatörlüğü |
-| **Ders Kodu ve Adı** | `[Ders Kodunu Giriniz]` – Yapay Zeka ve Bulut Teknolojileri |
+| **Ders Kodu ve Adı** | `[YZP203]` – Yapay Zeka ve Bulut Teknolojileri |
 | **Danışman Öğretim Elemanı** | Öğr. Gör. Celal DEMİR |
 | **Teslim Tarihi** | `[GG.AA.YYYY - Teslim Tarihini Giriniz]` |
 
